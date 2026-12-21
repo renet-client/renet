@@ -1,0 +1,18 @@
+[package]
+name = "renet-text"
+description = "Port of DDNet's client text rendering (engine/textrender.h, engine/client/text.cpp): font loading, FreeType glyph atlas, text layout and text containers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-shared = { path = "../shared" }
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+# System FreeType (pkg-config), the same library the original links, so
+# glyph bitmaps and metrics are FreeType's own.
+freetype-rs = "0.38"
+freetype-sys = { version = "0.23", features = ["bundled"] }
+serde = "1"
+serde_json = "1"
+log = "0.4"

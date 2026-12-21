@@ -1,0 +1,17 @@
+[package]
+name = "renet-text-parity"
+description = "Differential tests: renet-text against the original CTextRender (with CGraphics_Threaded) compiled from vendor/ddnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-text = { path = "../text" }
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+bytemuck = "1"
+
+[build-dependencies]
+cc = "1"

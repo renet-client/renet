@@ -1,0 +1,13 @@
+[package]
+name = "renet-image"
+description = "Port of DDNet's CImageInfo, image manipulation and the libpng-based PNG loader/saver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# `zlib` backend: the original links zlib for libpng's inflate, so stream
+# acceptance (header, window, checksum, error points) is the real zlib's.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+crc32fast = "1"
+log = "0.4"

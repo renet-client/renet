@@ -1,0 +1,21 @@
+[package]
+name = "renet-sdl"
+description = "SDL2 window, OpenGL context and input for ReNet (port of the SDL parts of engine/client/backend_sdl.cpp and input.cpp)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-shared = { path = "../shared" }
+renet-graphics = { path = "../graphics" }
+renet-backend-gl = { path = "../backend-gl" }
+renet-backend-vulkan = { path = "../backend-vulkan" }
+renet-client = { path = "../client" }
+renet-console = { path = "../console" }
+renet-net = { path = "../net" }
+glow = "0.16"
+log = "0.4"
+
+[build-dependencies]
+cc = "1"

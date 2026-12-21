@@ -1,0 +1,197 @@
+languages:
+  - id: "arabic"
+    name: "ﻲﺑﺮﻋ"
+    country_code: 682
+    codes:
+      - "ar"
+  - id: "belarusian"
+    name: "Беларуская"
+    country_code: 112
+    codes:
+      - "be"
+  - id: "bosnian"
+    name: "Bosanski"
+    country_code: 70
+    codes:
+      - "bs-Latn"
+  - id: "brazilian_portuguese"
+    name: "Português brasileiro"
+    country_code: 76
+    codes:
+      - "pt-BR"
+  - id: "bulgarian"
+    name: "Български"
+    country_code: 100
+    codes:
+      - "bg"
+  - id: "catalan"
+    name: "Català"
+    country_code: 906
+    codes:
+      - "ca"
+  - id: "chuvash"
+    name: "Чăвашла"
+    country_code: 643
+    codes:
+      - "cv"
+  - id: "czech"
+    name: "Česky"
+    country_code: 203
+    codes:
+      - "cs"
+  - id: "danish"
+    name: "Dansk"
+    country_code: 208
+    codes:
+      - "da"
+  - id: "dutch"
+    name: "Nederlands"
+    country_code: 528
+    codes:
+      - "nl"
+  - id: "esperanto"
+    name: "Esperanto"
+    country_code: -1
+    codes:
+      - "eo"
+  - id: "estonian"
+    name: "Eesti"
+    country_code: 233
+    codes:
+      - "et"
+  - id: "finnish"
+    name: "Suomi"
+    country_code: 246
+    codes:
+      - "fi"
+  - id: "french"
+    name: "Français"
+    country_code: 250
+    codes:
+      - "fr"
+  - id: "galician"
+    name: "Galego"
+    country_code: 907
+    codes:
+      - "gl"
+  - id: "german"
+    name: "Deutsch"
+    country_code: 276
+    codes:
+      - "de"
+  - id: "greek"
+    name: "Ελληνικά"
+    country_code: 300
+    codes:
+      - "el"
+  - id: "hungarian"
+    name: "Magyar"
+    country_code: 348
+    codes:
+      - "hu"
+  - id: "italian"
+    name: "Italiano"
+    country_code: 380
+    codes:
+      - "it"
+  - id: "japanese"
+    name: "日本語"
+    country_code: 392
+    codes:
+      - "ja"
+  - id: "korean"
+    name: "한국어"
+    country_code: 410
+    codes:
+      - "ko"
+  - id: "kyrgyz"
+    name: "Кыргызча"
+    country_code: 417
+    codes:
+      - "ky"
+  - id: "norwegian"
+    name: "Norsk"
+    country_code: 578
+    codes:
+      - "no"
+      - "nb"
+  - id: "persian"
+    name: "Persian"
+    country_code: 364
+    codes:
+      - "fa"
+  - id: "polish"
+    name: "Polski"
+    country_code: 616
+    codes:
+      - "pl"
+  - id: "portuguese"
+    name: "Português"
+    country_code: 620
+    codes:
+      - "pt"
+  - id: "romanian"
+    name: "Română"
+    country_code: 642
+    codes:
+      - "ro"
+  - id: "russian"
+    name: "Русский"
+    country_code: 643
+    codes:
+      - "ru"
+  - id: "serbian"
+    name: "Srpski"
+    country_code: 688
+    codes:
+      - "sr-Latn"
+  - id: "serbian_cyrillic"
+    name: "Српски"
+    country_code: 688
+    codes:
+      - "sr-Cyrl"
+  - id: "simplified_chinese"
+    name: "简体中文"
+    country_code: 156
+    codes:
+      - "zh-Hans"
+      - "zh-CN"
+      - "zh-SG"
+  - id: "slovak"
+    name: "Slovensky"
+    country_code: 703
+    codes:
+      - "sk"
+  - id: "spanish"
+    name: "Español"
+    country_code: 724
+    codes:
+      - "es"
+  - id: "swedish"
+    name: "Svenska"
+    country_code: 752
+    codes:
+      - "sv"
+  - id: "traditional_chinese"
+    name: "繁體中文"
+    country_code: -1
+    codes:
+      - "zh-Hant"
+      - "zh-HK"
+      - "zh-MO"
+      - "zh-TW"
+  - id: "turkish"
+    name: "Türkçe"
+    country_code: 792
+    codes:
+      - "tr"
+  - id: "azerbaijani"
+    name: "Azərbaycan"
+    country_code: 31
+    codes:
+      - "az"
+  - id: "ukrainian"
+    name: "Українська"
+    country_code: 804
+    codes:
+      - "uk"

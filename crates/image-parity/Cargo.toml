@@ -1,0 +1,20 @@
+[package]
+name = "renet-image-parity"
+description = "Differential tests: renet-image against the original C++ (image.cpp, image_manipulation.cpp, image_loader.cpp + libpng)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-image = { path = "../image" }
+log = "0.4"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+# test-side PNG encoder for the generated corpus (zlib backend, like the original)
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+crc32fast = "1"

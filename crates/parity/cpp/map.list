@@ -1,0 +1,24 @@
+# Upstream sources for the `map` module differential tests (crates/parity/tests/map.rs).
+base/str.cpp
+base/mem.cpp
+base/unicode/tolower.cpp
+base/bytes.cpp
+base/io.cpp
+base/fs.cpp
+base/hash.cpp
+base/hash_bundled.cpp
+base/hash_libtomcrypt.cpp
+engine/external/md5/md5.c
+engine/shared/packer.cpp
+engine/shared/uuid_manager.cpp
+engine/shared/global_uuid_manager.cpp
+engine/shared/protocol_ex.cpp
+engine/shared/teehistorian_ex.cpp
+engine/shared/datafile.cpp
+engine/shared/map.cpp
+generated/protocol.cpp
+game/mapitems.cpp
+game/mapitems_ex.cpp
+game/layers.cpp
+game/collision.cpp
+game/mapbugs.cpp

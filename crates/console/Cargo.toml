@@ -1,0 +1,17 @@
+[package]
+name = "renet-console"
+description = "Port of the DDNet console interpreter (engine/shared/console, config, linereader): a standalone command shell the client plugs into"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Differential tests against the original C++ (compiled from vendor/ddnet).
+parity = ["dep:cc"]
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-shared = { path = "../shared" }
+
+[build-dependencies]
+cc = { version = "1", optional = true }

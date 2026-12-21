@@ -1,0 +1,17 @@
+[package]
+name = "renet-graphics-parity"
+description = "Differential tests: renet-graphics against the original CGraphics_Threaded compiled from vendor/ddnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+renet-protocol = { path = "../protocol" }
+bytemuck = "1"
+
+[build-dependencies]
+cc = "1"

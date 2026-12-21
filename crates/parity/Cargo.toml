@@ -1,0 +1,23 @@
+[package]
+name = "renet-parity"
+description = "Differential tests: the Rust port against the original C++ compiled from vendor/ddnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-shared = { path = "../shared" }
+renet-protocol = { path = "../protocol" }
+renet-snapshot = { path = "../snapshot" }
+renet-map = { path = "../map" }
+renet-game = { path = "../game" }
+renet-net = { path = "../net" }
+renet-engine = { path = "../engine" }
+renet-demo = { path = "../demo" }
+renet-client = { path = "../client" }
+renet-gameclient = { path = "../gameclient" }
+
+[build-dependencies]
+cc = "1"

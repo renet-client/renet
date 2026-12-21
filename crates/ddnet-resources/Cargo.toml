@@ -1,0 +1,9 @@
+[package]
+name = "renet-ddnet-resources"
+description = "Fetches and pins upstream DDNet sources and libraries into build/ddnet-resources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+links = "ddnet_resources"
+build = "build.rs"

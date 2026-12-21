@@ -1,0 +1,20 @@
+[package]
+name = "renet-map"
+description = "Port of DDNet datafile/map loading, map items, layers and collision"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-shared = { path = "../shared" }
+# `zlib` backend: the original links zlib; using it keeps inflate/deflate
+# acceptance and output byte-identical.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+sha2 = "0.10"
+crc32fast = "1"
+md-5 = "0.10"
+bytemuck = { version = "1", features = ["derive", "extern_crate_alloc"] }
+log = "0.4"
+
+[dev-dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }

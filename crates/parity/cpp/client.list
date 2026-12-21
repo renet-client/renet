@@ -1,0 +1,32 @@
+# client module (crates/parity/tests/client.rs). smooth_time.cpp and graph.cpp
+# are #included by cpp/client.cpp (fake clock); the free functions of
+# client.cpp and CClient::TranslateSysMsg are copied verbatim into it by
+# scripts/gen_client_parity_shim.py.
+base/str.cpp
+base/mem.cpp
+base/bytes.cpp
+base/io.cpp
+base/fs.cpp
+base/net.cpp
+base/secure.cpp
+base/process.cpp
+base/thread.cpp
+base/sphore.cpp
+base/hash.cpp
+base/hash_bundled.cpp
+base/hash_libtomcrypt.cpp
+base/unicode/tolower.cpp
+engine/external/md5/md5.c
+engine/shared/packer.cpp
+engine/shared/compression.cpp
+engine/shared/ringbuffer.cpp
+engine/shared/storage.cpp
+engine/shared/uuid_manager.cpp
+engine/shared/global_uuid_manager.cpp
+engine/shared/protocol_ex.cpp
+engine/shared/teehistorian_ex.cpp
+engine/shared/protocolglue.cpp
+engine/shared/linereader.cpp
+generated/protocol.cpp
+generated/protocolglue_generated.cpp
+game/mapitems_ex.cpp

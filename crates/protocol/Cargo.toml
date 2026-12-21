@@ -1,0 +1,12 @@
+[package]
+name = "renet-protocol"
+description = "DDNet network protocol (generated from datasrc/), UUID messages and game content tables"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-shared = { path = "../shared" }
+md-5 = "0.10"
+bytemuck = { version = "1", features = ["derive"] }
+getrandom = "0.3"

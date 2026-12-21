@@ -1,0 +1,8 @@
+# Upstream sources for the `gameclient` module differential tests (crates/parity/tests/gameclient.rs).
+# The game client code itself is copied into cpp/gameclient.cpp by
+# scripts/gen_gameclient_parity_shim.py (its translation units need every
+# component); these are the base files it calls.
+base/str.cpp
+base/mem.cpp
+base/unicode/tolower.cpp
+base/bezier.cpp

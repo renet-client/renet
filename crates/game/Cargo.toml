@@ -1,0 +1,11 @@
+[package]
+name = "renet-game"
+description = "Port of DDNet game physics (gamecore, tuning, teams) and the client prediction world"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-map = { path = "../map" }
+renet-protocol = { path = "../protocol" }
+bytemuck = { version = "1", features = ["derive"] }

@@ -1,0 +1,20 @@
+[package]
+name = "renet-render-parity"
+description = "Differential tests: renet-render against the original map rendering (game/map, game/client/render) compiled from vendor/ddnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-render = { path = "../render" }
+renet-graphics = { path = "../graphics" }
+renet-text = { path = "../text" }
+renet-map = { path = "../map" }
+renet-image = { path = "../image" }
+renet-protocol = { path = "../protocol" }
+bytemuck = "1"
+
+[build-dependencies]
+cc = "1"

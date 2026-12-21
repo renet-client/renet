@@ -1,0 +1,22 @@
+# protocol module: generated game protocol / content and the UUID machinery
+generated/protocol.cpp
+generated/protocol7.cpp
+generated/client_data.cpp
+generated/client_data7.cpp
+generated/protocolglue_generated.cpp
+engine/shared/uuid_manager.cpp
+engine/shared/protocol_ex.cpp
+engine/shared/global_uuid_manager.cpp
+engine/shared/teehistorian_ex.cpp
+engine/shared/snapshot.cpp
+engine/shared/packer.cpp
+engine/shared/compression.cpp
+game/mapitems_ex.cpp
+base/str.cpp
+base/mem.cpp
+base/bytes.cpp
+base/hash.cpp
+base/hash_bundled.cpp
+base/secure.cpp
+base/unicode/tolower.cpp
+engine/external/md5/md5.c

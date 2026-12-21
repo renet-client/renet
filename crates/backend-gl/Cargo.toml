@@ -1,0 +1,14 @@
+[package]
+name = "renet-backend-gl"
+description = "Port of DDNet's OpenGL 3.3 graphics backend (CCommandProcessorFragment_OpenGL3_3 and its base, GLSL program/shader loading, shader preprocessing)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+renet-shared = { path = "../shared" }
+glow = "0.16"
+log = "0.4"
+bytemuck = "1"

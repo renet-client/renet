@@ -1,0 +1,16 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+	<shortcut
+		android:shortcutId="play-vulkan"
+		android:enabled="true"
+		android:icon="@mipmap/ic_launcher"
+		android:shortcutShortLabel="@string/shortcut_play_vulkan_short">
+		<intent
+			android:action="android.intent.action.VIEW"
+			android:targetPackage="de.shareui.renet"
+			android:targetClass="de.shareui.renet.ClientActivity">
+			<extra
+				android:name="gfx-backend"
+				android:value="Vulkan" />
+		</intent>
+	</shortcut>
+</shortcuts>

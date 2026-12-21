@@ -1,0 +1,25 @@
+[package]
+name = "renet-ui"
+description = "Port of DDNet's immediate-mode client UI (game/client/ui*, lineinput, tooltips): hot/active items, layout rects, labels, buttons, edit boxes, scrollbars, scroll regions, list boxes and popups"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Differential tests against the original C++ UI (compiled from vendor/ddnet
+# together with the original graphics frontend and text renderer).
+parity = ["dep:cc"]
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-shared = { path = "../shared" }
+renet-graphics = { path = "../graphics" }
+renet-text = { path = "../text" }
+renet-console = { path = "../console" }
+
+[dev-dependencies]
+renet-image = { path = "../image" }
+bytemuck = "1"
+
+[build-dependencies]
+cc = { version = "1", optional = true }

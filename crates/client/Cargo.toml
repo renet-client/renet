@@ -1,0 +1,30 @@
+[package]
+name = "renet-client"
+description = "Port of the DDNet engine client (engine/client/client.cpp): connection, map download, snapshots, input, demo/rcon integration and the main loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "renet-engine-stub"
+path = "src/bin/renet.rs"
+
+[dependencies]
+renet-shared = { path = "../shared" }
+renet-protocol = { path = "../protocol" }
+renet-snapshot = { path = "../snapshot" }
+renet-map = { path = "../map" }
+renet-net = { path = "../net" }
+renet-console = { path = "../console" }
+renet-engine = { path = "../engine" }
+renet-demo = { path = "../demo" }
+renet-video = { path = "../video" }
+md-5 = "0.10"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+getrandom = "0.3"
+log = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["fs"] }

@@ -1,0 +1,8 @@
+[package]
+name = "renet-shared"
+description = "Port of DDNet src/engine/shared used by the client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

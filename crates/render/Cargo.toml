@@ -1,0 +1,15 @@
+[package]
+name = "renet-render"
+description = "Port of DDNet's map rendering (game/map: render_map, render_layer, map_renderer, envelopes) and render tools (game/client/render)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-map = { path = "../map" }
+renet-graphics = { path = "../graphics" }
+renet-text = { path = "../text" }
+renet-protocol = { path = "../protocol" }
+renet-image = { path = "../image" }
+bytemuck = "1"
+log = "0.4"

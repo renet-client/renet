@@ -1,0 +1,1 @@
+pub const DDNET_RESOURCES_DIR: &str = env!("DDNET_RESOURCES_DIR");

@@ -1,0 +1,92 @@
+buildscript {
+	repositories {
+		google()
+		mavenCentral()
+	}
+	dependencies {
+		classpath 'com.android.tools.build:gradle:8.13.0'
+		classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
+	}
+}
+
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+java {
+	toolchain {
+		languageVersion.set(JavaLanguageVersion.of(21))
+	}
+}
+
+kotlin {
+	jvmToolchain(21)
+}
+
+def stageDirPath = project.findProperty('renetStageDir') ?: "${projectDir}/../build/android/stage"
+def appVersionCode = (project.findProperty('renetVersionCode') ?: '20040') as int
+def appVersionName = project.findProperty('renetVersionName') ?: '20.4.0'
+def keystorePath = project.findProperty('renetKeystore') ?: "${System.getProperty('user.home')}/.android/debug.keystore"
+def keystorePw = project.findProperty('renetKeystorePw') ?: 'android'
+def keystoreAlias = project.findProperty('renetKeyAlias') ?: 'androiddebugkey'
+
+android {
+	compileSdkVersion 36
+	buildToolsVersion "36.1.0"
+	defaultConfig {
+		applicationId "de.shareui.renet"
+		namespace = "de.shareui.renet"
+		minSdkVersion 24
+		targetSdkVersion 36
+		versionCode appVersionCode
+		versionName appVersionName
+		ndk {
+			abiFilters "arm64-v8a"
+		}
+	}
+	signingConfigs {
+		release {
+			storeFile file(keystorePath)
+			storePassword keystorePw
+			keyAlias keystoreAlias
+			keyPassword keystorePw
+		}
+	}
+	buildTypes {
+		release {
+			signingConfig = signingConfigs.release
+			minifyEnabled true
+			shrinkResources true
+			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+		}
+		debug {
+			debuggable = true
+			minifyEnabled false
+			shrinkResources false
+		}
+	}
+	packagingOptions {
+		doNotStrip '**/*.so'
+		jniLibs {
+			useLegacyPackaging = true
+		}
+	}
+	sourceSets {
+		main {
+			assets.srcDirs = ["${stageDirPath}/assets"]
+			jniLibs.srcDirs = ["${stageDirPath}/jniLibs"]
+		}
+	}
+	lintOptions {
+		abortOnError = false
+	}
+	dependencies {
+		implementation 'androidx.core:core:1.17.0'
+	}
+}
+
+allprojects {
+	repositories {
+		google()
+		mavenCentral()
+	}
+}

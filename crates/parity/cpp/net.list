@@ -1,0 +1,15 @@
+# net module (crates/parity/tests/net.rs). The networking sources themselves
+# (network.cpp, network_conn.cpp, network_client.cpp, network_stun.cpp,
+# stun.cpp) are #included by cpp/net.cpp with time/random/socket hooks.
+base/net.cpp
+base/str.cpp
+base/mem.cpp
+base/bytes.cpp
+base/io.cpp
+base/fs.cpp
+base/secure.cpp
+base/unicode/tolower.cpp
+engine/shared/huffman.cpp
+engine/shared/ringbuffer.cpp
+engine/shared/protocolglue.cpp
+generated/protocolglue_generated.cpp

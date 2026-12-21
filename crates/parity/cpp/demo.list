@@ -1,0 +1,25 @@
+# demo module (crates/parity/tests/demo.rs). engine/shared/demo.cpp itself is
+# #included by cpp/demo.cpp (fake clock); CNetBase::Compress comes from the
+# networking sources that cpp/net.cpp includes; snapshot.cpp is the global
+# (non-namespaced) one that protocol.list also lists.
+engine/client/ghost.cpp
+engine/shared/snapshot.cpp
+engine/shared/compression.cpp
+engine/shared/huffman.cpp
+engine/shared/uuid_manager.cpp
+engine/shared/global_uuid_manager.cpp
+engine/shared/protocol_ex.cpp
+engine/shared/teehistorian_ex.cpp
+engine/shared/packer.cpp
+generated/protocol.cpp
+game/mapitems_ex.cpp
+base/str.cpp
+base/mem.cpp
+base/bytes.cpp
+base/io.cpp
+base/fs.cpp
+base/hash.cpp
+base/hash_bundled.cpp
+base/hash_libtomcrypt.cpp
+base/unicode/tolower.cpp
+engine/external/md5/md5.c

@@ -1,0 +1,23 @@
+[package]
+name = "renet-backend-gl-parity"
+description = "Differential tests: renet-backend-gl against the original OpenGL 3.3 backend compiled from vendor/ddnet, on Mesa llvmpipe under Xvfb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-backend-gl = { path = "../backend-gl" }
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+renet-render = { path = "../render" }
+renet-text = { path = "../text" }
+renet-map = { path = "../map" }
+renet-protocol = { path = "../protocol" }
+glow = "0.16"
+bytemuck = "1"
+log = { version = "0.4", features = ["std"] }
+
+[build-dependencies]
+cc = "1"

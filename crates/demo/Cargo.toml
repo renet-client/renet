@@ -1,0 +1,14 @@
+[package]
+name = "renet-demo"
+description = "Demo recording/playback/slicing and ghost files (port of engine/shared/demo.cpp and engine/client/ghost.cpp)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+renet-shared = { path = "../shared" }
+renet-snapshot = { path = "../snapshot" }
+sha2 = "0.10"
+log = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

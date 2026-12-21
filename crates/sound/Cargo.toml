@@ -1,0 +1,27 @@
+[package]
+name = "renet-sound"
+description = "Port of DDNet engine/client/sound (mixer, voices, positional sound, WV/Opus loading, SDL output)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[features]
+# Official DDNet builds are configured with VIDEORECORDER=ON, which changes the
+# mixer's maximum chunk size (see `Sound::init`).
+default = ["videorecorder"]
+videorecorder = []
+# Compiles vendor/ddnet/src/engine/client/sound.cpp for the differential tests
+# in tests/parity.rs (needs opusfile, wavpack and a C++20 compiler).
+cpp-parity = ["dep:cc"]
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+log = "0.4"
+bytemuck = "1"
+renet-map = { path = "../map" }
+renet-protocol = { path = "../protocol" }
+
+[build-dependencies]
+pkg-config = "0.3"
+cc = { version = "1", optional = true }

@@ -1,0 +1,12 @@
+[package]
+name = "renet-net"
+description = "Port of the DDNet client networking (base/net, engine/shared/network*, stun, host_lookup)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+renet-shared = { path = "../shared" }
+renet-protocol = { path = "../protocol" }
+socket2 = { version = "0.5", features = ["all"] }
+getrandom = "0.3"

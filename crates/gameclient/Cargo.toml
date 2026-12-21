@@ -1,0 +1,39 @@
+[package]
+name = "renet-gameclient"
+description = "Port of the DDNet game client (game/client/gameclient.cpp, component.cpp and the logic components): snapshot processing, prediction, components"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "renet"
+path = "src/bin/renet.rs"
+
+[dependencies]
+renet-ddnet-resources = { path = "../ddnet-resources" }
+renet-sdl = { path = "../sdl" }
+renet-shared = { path = "../shared" }
+renet-protocol = { path = "../protocol" }
+renet-snapshot = { path = "../snapshot" }
+renet-map = { path = "../map" }
+renet-net = { path = "../net" }
+renet-console = { path = "../console" }
+renet-engine = { path = "../engine" }
+renet-demo = { path = "../demo" }
+renet-video = { path = "../video" }
+renet-game = { path = "../game" }
+renet-client = { path = "../client" }
+renet-graphics = { path = "../graphics" }
+renet-image = { path = "../image" }
+renet-text = { path = "../text" }
+renet-render = { path = "../render" }
+renet-sound = { path = "../sound" }
+renet-ui = { path = "../ui" }
+renet-editor = { path = "../editor" }
+bytemuck = { version = "1", features = ["derive"] }
+log = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

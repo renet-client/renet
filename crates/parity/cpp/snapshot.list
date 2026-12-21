@@ -1,0 +1,3 @@
+# engine/shared/snapshot.cpp itself is included by cpp/snapshot.cpp (namespaced)
+base/mem.cpp
+generated/protocolglue_generated.cpp
