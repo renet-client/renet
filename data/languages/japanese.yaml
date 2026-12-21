@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "オーディオ"
+  "Cursors": "カーソル"
+  "Arrows": "矢印"
+  "Export": "エクスポート"
+  "Delete asset": "アセットを削除"
+  "Unable to delete asset": "アセットを削除できませんでした"
+  "Import texture": "テクスチャをインポート"
+  "Import custom textures or audio packs from your device": "端末からカスタムテクスチャやオーディオパックをインポートします"
+  "Importing…": "インポート中…"
 contexts:
   "Start menu":
     "Play": "スタート"

@@ -781,6 +781,15 @@ translations:
   "9+ new mentions": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Аудио"
+  "Cursors": "Курсори"
+  "Arrows": "Стрелки"
+  "Export": "Експорт"
+  "Delete asset": "Изтрий ресурс"
+  "Unable to delete asset": "Неуспешно изтриване на ресурс"
+  "Import texture": "Импортиране на текстура"
+  "Import custom textures or audio packs from your device": "Импортирайте персонализирани текстури или аудио пакети от устройството си"
+  "Importing…": "Импортиране…"
 contexts:
   "Translation credits: Add your own name here when you update translations":
     "English translation by the DDNet Team": "Bulgarian translation by Hip-Hop_Blond"

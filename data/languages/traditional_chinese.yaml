@@ -781,6 +781,15 @@ translations:
   "Join": ""
   "not bound": ""
   "Show cursor": ""
+  "Audio": "音訊"
+  "Cursors": "游標"
+  "Arrows": "箭頭"
+  "Export": "匯出"
+  "Delete asset": "刪除資源"
+  "Unable to delete asset": "無法刪除資源"
+  "Import texture": "匯入紋理"
+  "Import custom textures or audio packs from your device": "從裝置匯入自訂紋理或音訊包"
+  "Importing…": "正在匯入…"
 contexts:
   "Start menu":
     "Play": "開始遊戲"

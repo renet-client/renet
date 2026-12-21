@@ -15,3 +15,16 @@ This document tracks visible differences between ReNet and the original DDNet cl
 3. **Android build (`de.shareui.renet`, Vulkan-only)**
    - Targets `aarch64-linux-android` (`arm64-v8a`, API 24+) under application ID `de.shareui.renet` and app name `ReNet`, with Kotlin `ClientActivity` and `ServerService` wrappers (`librenet.so` + `libDDNet-Server.so`).
    - Uses **Vulkan** exclusively on Android (no OpenGL ES fallback); the Renderer dropdown is hidden in Graphics Settings on Android.
+
+4. **Custom Audio, Cursor, and Arrow assets with live in-game reload**
+   - `Storage` automatically creates `assets/audio/`, `assets/cursors/`, and `assets/arrows/` in the user save directory (`TYPE_SAVE`) if missing.
+   - Default audio (`data/audio/`), UI cursor (`data/gui_cursor.png`), and direction arrow (`data/arrow.png`) remain in their original locations and appear as `Default` in the **Assets** settings tabs (`Audio`, `Cursors`, `Arrows`).
+   - `assets/audio/<folder name>/` supports custom `.wv` and `.opus` files matching upstream audio filenames (falling back per-file to default `audio/`). `assets/cursors/` and `assets/arrows/` support `<name>.png` or `<name>/gui_cursor.png` / `<name>/arrow.png`.
+   - Added saved console commands (`cl_asset_audio`, `cl_asset_cursors`, `cl_asset_arrows`) and `reload_assets`, plus full live in-game reloading when selecting or clicking Reload (`F5` / `Ctrl+R`) in **Settings -> Assets**.
+   - On Android, **Settings -> Assets** replaces `Assets directory` with **Import texture** (document picker supporting `.png` and `.zip` archives with a live import progress bar; desktop keeps `Assets directory`). Holding a texture tile (or right-clicking on desktop) opens a styled context menu with **Export** (Android share sheet via `FileProvider`, zipping directory assets) and **Delete** (for user-added assets in `TYPE_SAVE`).
+
+5. **No default sprite fallback on transparent custom asset cells**
+   - In custom sprite sheets (`game`, `emoticons`, `particles`, `hud`, `extras`), fully transparent sprite cells stay transparent instead of falling back to the default `data/*.png` sprite.
+
+6. **Address-only copy button in in-game Server Info**
+   - In the in-game pause/server info menu (`RenderServerInfo`), a `Copy` icon button is placed next to `Address: <address>` to copy only the server address (`info.address`) to the clipboard.

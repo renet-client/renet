@@ -245,6 +245,13 @@ impl Menus {
 impl Component for Menus {
     crate::component_any!();
 
+    fn on_console_init(&mut self, ctx: &mut Ctx<'_>) {
+        super::settings_assets::register_custom_asset_commands(
+            ctx,
+            self.settings.assets.custom_assets(),
+        );
+    }
+
     fn on_init(&mut self, ctx: &mut Ctx<'_>) {
         if ctx.config().cl_show_welcome != 0 {
             self.popup = POPUP_LANGUAGE;
@@ -574,6 +581,14 @@ impl Component for Menus {
 impl MenusApi for Menus {
     fn is_init(&self) -> bool {
         self.is_init
+    }
+
+    fn clear_asset_preview_lists(&mut self, gfx: &mut Graphics) {
+        self.settings.assets.clear_preview_lists(gfx);
+    }
+
+    fn update_music_state(&mut self, ctx: &mut Ctx<'_>) {
+        Menus::update_music_state(self, ctx);
     }
 
     fn is_active(&self) -> bool {

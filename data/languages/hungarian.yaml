@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Hang"
+  "Cursors": "Kurzorok"
+  "Arrows": "Nyilak"
+  "Export": "Exportálás"
+  "Delete asset": "Erőforrás törlése"
+  "Unable to delete asset": "Nem sikerült törölni az erőforrást"
+  "Import texture": "Textúra importálása"
+  "Import custom textures or audio packs from your device": "Egyéni textúrák vagy hangcsomagok importálása az eszközről"
+  "Importing…": "Importálás…"
 contexts:
   "Start menu":
     "Play": "Játék"

@@ -781,6 +781,15 @@ translations:
   "9+ new mentions": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Сасă"
+  "Cursors": "Курсорсем"
+  "Arrows": "Ухăсем"
+  "Export": "Экспорт"
+  "Delete asset": "Ресурса кăларса пăрах"
+  "Unable to delete asset": "Ресурса кăларса пăрахма май килмерĕ"
+  "Import texture": "Текстурăна импортла"
+  "Import custom textures or audio packs from your device": "Хăвăр хатĕрĕртен текстурăсем е аудиопакетсем импортлăр"
+  "Importing…": "Импортлать…"
 contexts:
   "Translation credits: Add your own name here when you update translations":
     "English translation by the DDNet Team": "Chuvash translation by Watz"

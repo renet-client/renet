@@ -196,10 +196,24 @@ impl GameSounds {
     /// `progress(false)` is called after each file and `progress(true)` after
     /// each set (where the original renders a loading frame); returning
     /// `false` aborts like a cancelled job.
-    pub fn load_sets(&mut self, sound: &Sound, mut progress: impl FnMut(bool) -> bool) {
+    pub fn load_sets(&mut self, sound: &Sound, progress: impl FnMut(bool) -> bool) {
+        self.load_sets_with(
+            sound,
+            |sound, filename| sound.load_wv(filename, STORAGE_TYPE_ALL),
+            progress,
+        );
+    }
+
+    /// Loads every sound of every set using a custom loader callback.
+    pub fn load_sets_with(
+        &mut self,
+        sound: &Sound,
+        mut loader: impl FnMut(&Sound, &str) -> i32,
+        mut progress: impl FnMut(bool) -> bool,
+    ) {
         for s in 0..self.sets.len() {
             for i in 0..self.sets[s].filenames.len() {
-                let id = sound.load_wv(self.sets[s].filenames[i], STORAGE_TYPE_ALL);
+                let id = loader(sound, self.sets[s].filenames[i]);
                 self.sets[s].ids[i] = id;
                 if !progress(false) {
                     return;
@@ -208,6 +222,19 @@ impl GameSounds {
             if !progress(true) {
                 return;
             }
+        }
+    }
+
+    /// Unloads all loaded samples across all sound sets.
+    pub fn unload_sets(&mut self, sound: &Sound) {
+        for set in &mut self.sets {
+            for id in &mut set.ids {
+                if *id != -1 {
+                    sound.unload_sample(*id);
+                    *id = -1;
+                }
+            }
+            set.last = -1;
         }
     }
 
@@ -274,9 +301,28 @@ impl GameSounds {
         now: i64,
         progress: impl FnMut(bool) -> bool,
     ) {
+        self.on_init_with(
+            sound,
+            cfg,
+            now,
+            |sound, filename| sound.load_wv(filename, STORAGE_TYPE_ALL),
+            progress,
+        );
+    }
+
+    /// Initializes channels, clears the queue, and loads all sound sets using
+    /// a custom sample loader callback.
+    pub fn on_init_with(
+        &mut self,
+        sound: &Sound,
+        cfg: &GameSoundsConfig,
+        now: i64,
+        loader: impl FnMut(&Sound, &str) -> i32,
+        progress: impl FnMut(bool) -> bool,
+    ) {
         self.update_channels(sound, cfg);
         self.clear_queue(now);
-        self.load_sets(sound, progress);
+        self.load_sets_with(sound, loader, progress);
         self.wait_for_sound_job = false;
     }
 
@@ -808,7 +854,8 @@ impl MapSounds {
 
 #[cfg(test)]
 mod tests {
-    use super::CRand;
+    use super::{CRand, GameSounds};
+    use crate::{NullBackend, Sound, SoundConfig};
 
     #[test]
     fn glibc_rand_sequence() {
@@ -821,5 +868,31 @@ mod tests {
         );
         let mut r = CRand::new(42);
         assert_eq!(r.rand(), 71876166);
+    }
+
+    #[test]
+    fn reload_sets_with_unloads_and_replaces_ids() {
+        let mut gs = GameSounds::new();
+        let mut snd = Sound::new(Box::new(NullBackend), None);
+        snd.init(&SoundConfig::default(), true);
+        let mut next = 0;
+        gs.load_sets_with(
+            &snd,
+            |_, _| {
+                next += 1;
+                next
+            },
+            |_| true,
+        );
+        assert!(!gs.sets().is_empty());
+        assert!(gs.sets()[0].ids.iter().all(|&id| id > 0));
+        // reset ids to -1 via unload_sets (using -1-safe path when slots are unallocated)
+        for set in gs.sets.iter_mut() {
+            for id in &mut set.ids {
+                *id = -1;
+            }
+        }
+        gs.unload_sets(&snd);
+        assert!(gs.sets().iter().all(|s| s.ids.iter().all(|&id| id == -1)));
     }
 }

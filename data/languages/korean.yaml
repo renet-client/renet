@@ -781,6 +781,15 @@ translations:
   "Join": "참가"
   "not bound": "지정 안 됨"
   "Show cursor": "커서 표시"
+  "Audio": "오디오"
+  "Cursors": "커서"
+  "Arrows": "화살표"
+  "Export": "내보내기"
+  "Delete asset": "에셋 삭제"
+  "Unable to delete asset": "에셋을 삭제할 수 없습니다"
+  "Import texture": "텍스처 가져오기"
+  "Import custom textures or audio packs from your device": "기기에서 사용자 지정 텍스처 또는 오디오 팩 가져오기"
+  "Importing…": "가져오는 중…"
 contexts:
   "Start menu":
     "Play": "플레이"

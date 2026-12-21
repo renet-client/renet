@@ -160,6 +160,14 @@ fn load_images(ctx: &mut Ctx<'_>) {
                 false,
             );
             renet_graphics::TextureHandle::default()
+        } else if i == IMAGE_CURSOR {
+            let mut handle = renet_graphics::TextureHandle::default();
+            crate::assets::load_cursor_texture(&mut g, &mut handle, &ctx.gs.asset_cursors);
+            handle
+        } else if i == IMAGE_ARROW {
+            let mut handle = renet_graphics::TextureHandle::default();
+            crate::assets::load_arrow_texture(&mut g, &mut handle, &ctx.gs.asset_arrows);
+            handle
         } else if image.filename.is_empty() {
             // handle special null image without filename
             renet_graphics::TextureHandle::default()
@@ -169,4 +177,5 @@ fn load_images(ctx: &mut Ctx<'_>) {
         textures.push(handle);
     }
     ctx.gs.image_textures = textures;
+    ctx.gs.assets_initialized = true;
 }

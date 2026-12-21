@@ -749,6 +749,23 @@ impl NamePlates {
             plate.reset(&mut text, &mut gfx);
         }
     }
+
+    /// Updates cached direction arrow textures on all active nameplates after
+    /// `IMAGE_ARROW` is reloaded in-game.
+    pub fn refresh_arrow_texture(&mut self, gs: &crate::state::GameState) {
+        let arrow = gs
+            .image_textures
+            .get(IMAGE_ARROW as usize)
+            .copied()
+            .unwrap_or_default();
+        for plate in &mut self.name_plates {
+            for part in &mut plate.parts {
+                if matches!(part.kind, PartKind::Direction(_)) {
+                    part.texture = arrow;
+                }
+            }
+        }
+    }
 }
 
 impl Component for NamePlates {

@@ -781,6 +781,15 @@ translations:
   "Join": "加入"
   "not bound": "未绑定"
   "Show cursor": "显示光标"
+  "Audio": "音频"
+  "Cursors": "光标"
+  "Arrows": "箭头"
+  "Export": "导出"
+  "Delete asset": "删除资源"
+  "Unable to delete asset": "无法删除资源"
+  "Import texture": "导入纹理"
+  "Import custom textures or audio packs from your device": "从设备导入自定义纹理或音频包"
+  "Importing…": "正在导入…"
 contexts:
   "Start menu":
     "Play": "开始游戏"

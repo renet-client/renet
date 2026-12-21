@@ -876,6 +876,10 @@ pub struct GameState {
     pub emoticons_skin: crate::assets::EmoticonsSkin,
     pub hud_skin: crate::assets::HudSkin,
     pub extras_skin: crate::assets::ExtrasSkin,
+    pub asset_audio: String,
+    pub asset_cursors: String,
+    pub asset_arrows: String,
+    pub assets_initialized: bool,
     /// The game type of the server info (`Client()->GetServerInfo().m_aGameType`)
     /// seen by `DetectServerMode`.
     pub server_game_type: String,
@@ -964,6 +968,10 @@ impl GameState {
             emoticons_skin: Default::default(),
             hud_skin: Default::default(),
             extras_skin: Default::default(),
+            asset_audio: String::from("default"),
+            asset_cursors: String::from("default"),
+            asset_arrows: String::from("default"),
+            assets_initialized: false,
             server_game_type: String::new(),
         }
     }

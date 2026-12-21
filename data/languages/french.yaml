@@ -781,6 +781,15 @@ translations:
   "Mute": ""
   "Unmute emoticons": ""
   "Mute emoticons": ""
+  "Audio": "Audio"
+  "Cursors": "Curseurs"
+  "Arrows": "Flèches"
+  "Export": "Exporter"
+  "Delete asset": "Supprimer la ressource"
+  "Unable to delete asset": "Impossible de supprimer la ressource"
+  "Import texture": "Importer texture"
+  "Import custom textures or audio packs from your device": "Importer des textures personnalisées ou des packs audio depuis votre appareil"
+  "Importing…": "Importation…"
 contexts:
   "Start menu":
     "Play": "Jouer"

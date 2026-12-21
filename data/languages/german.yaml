@@ -781,6 +781,15 @@ translations:
   "Join": "Beitreten"
   "not bound": "nicht gebunden"
   "Show cursor": "Zeige Mauszeiger"
+  "Audio": "Audio"
+  "Cursors": "Cursor"
+  "Arrows": "Pfeile"
+  "Export": "Exportieren"
+  "Delete asset": "Ressource löschen"
+  "Unable to delete asset": "Ressource konnte nicht gelöscht werden"
+  "Import texture": "Textur importieren"
+  "Import custom textures or audio packs from your device": "Benutzerdefinierte Texturen oder Audiopakete vom Gerät importieren"
+  "Importing…": "Importiere…"
 contexts:
   "Start menu":
     "Play": "Spielen"

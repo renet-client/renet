@@ -781,6 +781,15 @@ translations:
   "Mute": ""
   "Unmute emoticons": ""
   "Mute emoticons": ""
+  "Audio": "Ljud"
+  "Cursors": "Pekare"
+  "Arrows": "Pilar"
+  "Export": "Exportera"
+  "Delete asset": "Ta bort resurs"
+  "Unable to delete asset": "Kunde inte ta bort resursen"
+  "Import texture": "Importera textur"
+  "Import custom textures or audio packs from your device": "Importera anpassade texturer eller ljudpaket från din enhet"
+  "Importing…": "Importerar…"
 contexts:
   "Start menu":
     "Play": "Spela"

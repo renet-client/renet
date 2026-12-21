@@ -781,6 +781,15 @@ translations:
   "Mute": ""
   "Unmute emoticons": ""
   "Mute emoticons": ""
+  "Audio": "Audio"
+  "Cursors": "Cursoare"
+  "Arrows": "Săgeți"
+  "Export": "Exportă"
+  "Delete asset": "Șterge resursa"
+  "Unable to delete asset": "Nu s-a putut șterge resursa"
+  "Import texture": "Importă textură"
+  "Import custom textures or audio packs from your device": "Importă texturi personalizate sau pachete audio de pe dispozitiv"
+  "Importing…": "Se importă…"
 contexts:
   "Graphics error":
     "Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in settings_ddnet.cfg in the config directory and try again.": "Eșuat în timpul inițializării. Încercați să schimbați gfx_backend la OpenGL sau Vulkan în settings_ddnet.cfg din dosarul de configurare și încercați din nou."

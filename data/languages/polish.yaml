@@ -781,6 +781,15 @@ translations:
   "Virtual joystick which always uses fire.": ""
   "Virtual joystick which always uses hook.": ""
   "The extra menu with the given number is activated.": ""
+  "Audio": "Dźwięk"
+  "Cursors": "Kursory"
+  "Arrows": "Strzałki"
+  "Export": "Eksportuj"
+  "Delete asset": "Usuń zasób"
+  "Unable to delete asset": "Nie udało się usunąć zasobu"
+  "Import texture": "Importuj teksturę"
+  "Import custom textures or audio packs from your device": "Importuj własne tekstury lub pakiety dźwiękowe z urządzenia"
+  "Importing…": "Importowanie…"
 contexts:
   "Start menu":
     "Play": "Graj"

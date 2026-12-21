@@ -781,6 +781,15 @@ translations:
   "Join": ""
   "not bound": ""
   "Show cursor": ""
+  "Audio": "Аудіо"
+  "Cursors": "Курсори"
+  "Arrows": "Стрілки"
+  "Export": "Експорт"
+  "Delete asset": "Видалити ресурс"
+  "Unable to delete asset": "Не вдалося видалити ресурс"
+  "Import texture": "Імпорт текстури"
+  "Import custom textures or audio packs from your device": "Імпортувати власні текстури або аудіопаки з пристрою"
+  "Importing…": "Імпорт…"
 contexts:
   "Demo player duration":
     "%s min.": "%s хв."

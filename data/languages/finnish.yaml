@@ -781,6 +781,15 @@ translations:
   "Active: Fire": ""
   "Active: Hook": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Ääni"
+  "Cursors": "Osoittimet"
+  "Arrows": "Nuolet"
+  "Export": "Vie"
+  "Delete asset": "Poista resurssi"
+  "Unable to delete asset": "Resurssin poistaminen epäonnistui"
+  "Import texture": "Tuo tekstuuri"
+  "Import custom textures or audio packs from your device": "Tuo mukautettuja tekstuureja tai äänipaketteja laitteeltasi"
+  "Importing…": "Tuodaan…"
 contexts:
   "Start menu":
     "Play": "Pelaa"

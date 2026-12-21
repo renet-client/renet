@@ -781,6 +781,15 @@ translations:
   "9+ new mentions": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Ήχος"
+  "Cursors": "Δρομείς"
+  "Arrows": "Βέλη"
+  "Export": "Εξαγωγή"
+  "Delete asset": "Διαγραφή πόρου"
+  "Unable to delete asset": "Αδυναμία διαγραφής πόρου"
+  "Import texture": "Εισαγωγή υφής"
+  "Import custom textures or audio packs from your device": "Εισαγάγετε προσαρμοσμένες υφές ή πακέτα ήχου από τη συσκευή σας"
+  "Importing…": "Εισαγωγή…"
 contexts:
   "Translation credits: Add your own name here when you update translations":
     "English translation by the DDNet Team": "Greek translation by Evropi"

@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Звук"
+  "Cursors": "Курсори"
+  "Arrows": "Стрелице"
+  "Export": "Извези"
+  "Delete asset": "Обриши ресурс"
+  "Unable to delete asset": "Није могуће обрисати ресурс"
+  "Import texture": "Увези текстуру"
+  "Import custom textures or audio packs from your device": "Увезите прилагођене текстуре или звучне пакете са уређаја"
+  "Importing…": "Увоз…"
 contexts:
   "Start menu":
     "Play": "Играј"

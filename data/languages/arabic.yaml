@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "الصوت"
+  "Cursors": "المؤشرات"
+  "Arrows": "الأسهم"
+  "Export": "تصدير"
+  "Delete asset": "حذف الأصل"
+  "Unable to delete asset": "تعذر حذف الأصل"
+  "Import texture": "استيراد نسيج"
+  "Import custom textures or audio packs from your device": "استيراد أنسجة مخصصة أو حزم صوتية من جهازك"
+  "Importing…": "جارٍ الاستيراد…"
 contexts:
   "Start menu":
     "Play": "ﺐﻌﻟ"

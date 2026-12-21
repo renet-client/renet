@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Àudio"
+  "Cursors": "Cursors"
+  "Arrows": "Fletxes"
+  "Export": "Exporta"
+  "Delete asset": "Suprimeix el recurs"
+  "Unable to delete asset": "No s’ha pogut suprimir el recurs"
+  "Import texture": "Importa textura"
+  "Import custom textures or audio packs from your device": "Importa textures personalitzades o paquets d’àudio del dispositiu"
+  "Importing…": "S’està important…"
 contexts:
   "Start menu":
     "Play": "Jugar"

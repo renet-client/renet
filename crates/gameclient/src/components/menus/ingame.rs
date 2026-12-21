@@ -463,6 +463,7 @@ pub struct InfoPagesState {
     /// `&CurrentClient`: the list box item ids.
     client_item_ids: Vec<UiId>,
     copy_button: UiId,
+    copy_address_button: renet_ui::ButtonContainer,
     add_fav_button: UiId,
     community_tooltip_button_id: UiId,
     motd_scroll_region: renet_ui::ScrollRegion,
@@ -482,6 +483,7 @@ impl Default for InfoPagesState {
                 .map(|_| UiId::new_unique())
                 .collect(),
             copy_button: UiId::new_unique(),
+            copy_address_button: renet_ui::ButtonContainer::new(),
             add_fav_button: UiId::new_unique(),
             community_tooltip_button_id: UiId::new_unique(),
             motd_scroll_region: renet_ui::ScrollRegion::new(),
@@ -782,12 +784,34 @@ impl Menus {
         label(ui, &l, &info.name, font_size_body);
 
         let (l, mut server_info) = server_info.h_split_top(font_size_body);
-        label(
-            ui,
-            &l,
-            &format!("{}: {}", localize("Address"), info.address),
-            font_size_body,
-        );
+        let addr_buf = format!("{}: {}", localize("Address"), info.address);
+        label(ui, &l, &addr_buf, font_size_body);
+        let addr_width = ui
+            .text
+            .text_width(ui.gfx, font_size_body, &addr_buf, None, -1.0, 0);
+        let space_width = ui
+            .text
+            .text_width(ui.gfx, font_size_body, " ", None, -1.0, 0);
+        let copy_btn_size = font_size_body;
+        if addr_width + space_width + copy_btn_size <= l.w {
+            let mut copy_button = l.v_split_left(addr_width + space_width).1;
+            copy_button = copy_button.v_split_left(copy_btn_size).0;
+            copy_button.y += (copy_button.h - copy_btn_size) / 2.0;
+            copy_button.h = copy_btn_size;
+            if ui.do_button_font_icon(
+                &st.copy_address_button,
+                renet_ui::font_icon::COPY,
+                0,
+                &copy_button,
+                BUTTONFLAG_LEFT,
+                Corners::ALL,
+                true,
+                None,
+            ) != 0
+            {
+                ui.input.set_clipboard_text(&info.address);
+            }
+        }
 
         if let Some(local_info) = ctx.gs.snap.local_info {
             let (l, r) = server_info.h_split_top(font_size_body);

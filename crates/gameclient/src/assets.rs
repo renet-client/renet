@@ -46,15 +46,11 @@ fn load_asset_from_path(
     let is_default = path == "default";
     let p = asset_path(path, as_dir, asset_id, directory);
     let image = g.load_png(&p, TYPE_ALL);
-    let mut fallback = None;
-    if !is_default && image.is_some() {
-        fallback = g.load_png(DATA.images[asset_id as usize].filename, TYPE_ALL);
-    }
     ImageAsset {
         path: p,
         is_default,
         image,
-        fallback,
+        fallback: None,
     }
 }
 
@@ -683,4 +679,83 @@ pub fn load_extras_skin(g: &mut Graphics, skin: &mut ExtrasSkin, path: &str, as_
         skin.sprite_hectagon,
     ];
     skin.loaded = true;
+}
+
+/// Loads a single-image asset (such as cursor or arrow) from
+/// `assets/<directory>/<path>.png` or `assets/<directory>/<path>/<default_filename>`,
+/// falling back to `default_filename` when the custom texture cannot be loaded.
+pub fn load_single_image_asset(
+    g: &mut Graphics,
+    current: &mut TextureHandle,
+    path: &str,
+    directory: &str,
+    default_filename: &str,
+) {
+    g.unload_texture(current);
+    let tex = if path.is_empty() || path.eq_ignore_ascii_case("default") {
+        g.load_texture(default_filename, TYPE_ALL, 0)
+    } else {
+        let mut t = g.load_texture(&format!("assets/{directory}/{path}.png"), TYPE_ALL, 0);
+        if t.is_null_texture() {
+            t = g.load_texture(
+                &format!("assets/{directory}/{path}/{default_filename}"),
+                TYPE_ALL,
+                0,
+            );
+        }
+        if t.is_null_texture() {
+            t = g.load_texture(default_filename, TYPE_ALL, 0);
+        }
+        t
+    };
+    *current = tex;
+}
+
+/// Loads the UI cursor texture (`IMAGE_CURSOR`) from `assets/cursors/`.
+pub fn load_cursor_texture(g: &mut Graphics, current: &mut TextureHandle, path: &str) {
+    load_single_image_asset(
+        g,
+        current,
+        path,
+        "cursors",
+        DATA.images[IMAGE_CURSOR as usize].filename,
+    );
+}
+
+/// Loads the nameplate direction arrow texture (`IMAGE_ARROW`) from `assets/arrows/`.
+pub fn load_arrow_texture(g: &mut Graphics, current: &mut TextureHandle, path: &str) {
+    load_single_image_asset(
+        g,
+        current,
+        path,
+        "arrows",
+        DATA.images[IMAGE_ARROW as usize].filename,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use renet_graphics::{GfxConfig, Graphics};
+    use renet_image::{ImageFormat, ImageInfo};
+    use renet_protocol::data::SPRITE_PART_SNOWFLAKE;
+
+    use super::{load_asset_from_path, sprite};
+    use crate::headless::NullBackend;
+
+    #[test]
+    fn transparent_sprite_in_custom_asset_does_not_fallback_to_default() {
+        let mut g = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(g.init(), 0);
+        // 8x8 grid, 16x16 RGBA image with all pixels transparent (alpha = 0).
+        let img = ImageInfo::new(16, 16, ImageFormat::Rgba);
+        let h = sprite(&mut g, &img, None, SPRITE_PART_SNOWFLAKE);
+        assert!(h.is_valid());
+        assert!(!h.is_null_texture());
+        assert!(g.is_sprite_texture_fully_transparent(
+            &img,
+            &renet_protocol::data::DATA.sprites[SPRITE_PART_SNOWFLAKE as usize]
+        ));
+        let asset = load_asset_from_path(&mut g, "nonexistent_custom_asset", false, 0, "extras");
+        assert!(asset.fallback.is_none());
+    }
 }

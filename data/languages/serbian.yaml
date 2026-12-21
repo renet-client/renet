@@ -781,6 +781,15 @@ translations:
   "Active: Fire": ""
   "Active: Hook": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Zvuk"
+  "Cursors": "Kursori"
+  "Arrows": "Strelice"
+  "Export": "Izvezi"
+  "Delete asset": "Obriši resurs"
+  "Unable to delete asset": "Nije moguće obrisati resurs"
+  "Import texture": "Uvezi teksturu"
+  "Import custom textures or audio packs from your device": "Uvezite prilagođene teksture ili zvučne pakete sa uređaja"
+  "Importing…": "Uvoz…"
 contexts:
   "Start menu":
     "Play": "Igraj"

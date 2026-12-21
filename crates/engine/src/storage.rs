@@ -355,6 +355,9 @@ fn argv0_dir(argv0: &str) -> Option<&str> {
 
 const CLIENT_DIRS: &[&str] = &[
     "assets",
+    "assets/arrows",
+    "assets/audio",
+    "assets/cursors",
     "assets/emoticons",
     "assets/entities",
     "assets/extras",

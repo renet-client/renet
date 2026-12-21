@@ -781,6 +781,15 @@ translations:
   "Active: Fire": ""
   "Active: Hook": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Heli"
+  "Cursors": "Kursorid"
+  "Arrows": "Nooled"
+  "Export": "Ekspordi"
+  "Delete asset": "Kustuta vara"
+  "Unable to delete asset": "Vara ei õnnestunud kustutada"
+  "Import texture": "Impordi tekstuur"
+  "Import custom textures or audio packs from your device": "Impordi oma seadmest kohandatud tekstuure või helipakke"
+  "Importing…": "Importimine…"
 contexts:
   "Start menu":
     "Play": "Mängi"

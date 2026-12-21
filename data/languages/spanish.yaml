@@ -781,6 +781,15 @@ translations:
   "Join": "Unirse"
   "not bound": "no bindeado"
   "Show cursor": "Mostrar cursor"
+  "Audio": "Audio"
+  "Cursors": "Cursores"
+  "Arrows": "Flechas"
+  "Export": "Exportar"
+  "Delete asset": "Eliminar recurso"
+  "Unable to delete asset": "No se pudo eliminar el recurso"
+  "Import texture": "Importar textura"
+  "Import custom textures or audio packs from your device": "Importar texturas personalizadas o paquetes de audio desde tu dispositivo"
+  "Importing…": "Importando…"
 contexts:
   "Start menu":
     "Play": "Jugar"

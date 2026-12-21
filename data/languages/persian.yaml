@@ -781,6 +781,15 @@ translations:
   "Unmute emoticons": ""
   "Mute emoticons": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "صدا"
+  "Cursors": "نشانگرها"
+  "Arrows": "پیکان‌ها"
+  "Export": "خروجی گرفتن"
+  "Delete asset": "حذف دارایی"
+  "Unable to delete asset": "حذف دارایی امکان‌پذیر نیست"
+  "Import texture": "وارد کردن بافت"
+  "Import custom textures or audio packs from your device": "وارد کردن بافت‌های سفارشی یا بسته‌های صوتی از دستگاه"
+  "Importing…": "در حال وارد کردن…"
 contexts:
   "Start menu":
     "Play": "ﻥﺩﺮﮐ ﯼﺯﺎﺑ"

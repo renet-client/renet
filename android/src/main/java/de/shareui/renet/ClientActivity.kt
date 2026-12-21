@@ -69,6 +69,41 @@ public class ClientActivity : SDLActivity() {
 		return false
 	}
 
+	override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+		super.onActivityResult(requestCode, resultCode, data)
+		if (requestCode == AssetTransfer.REQUEST_IMPORT_ASSETS) {
+			AssetTransfer.handleActivityResult(this, resultCode, data)
+		}
+	}
+
+	public fun importAssets(assetDir: String, isAudio: Boolean) {
+		AssetTransfer.openImportPicker(this, assetDir, isAudio)
+	}
+
+	public fun exportAsset(sourcePath: String, displayName: String, isDir: Boolean) {
+		AssetTransfer.exportAsset(this, sourcePath, displayName, isDir)
+	}
+
+	public fun isImportingAssets(): Boolean {
+		return AssetTransfer.isImporting()
+	}
+
+	public fun takeAssetsImported(): Boolean {
+		return AssetTransfer.takeImported()
+	}
+
+	public fun getImportProgressPermille(): Int {
+		return AssetTransfer.getProgressPermille()
+	}
+
+	public fun getImportLabel(): String {
+		return AssetTransfer.getLabel()
+	}
+
+	public fun takeImportError(): String {
+		return AssetTransfer.takeError()
+	}
+
 	private fun restartApp() {
 		val pkgName: String = packageName
 		val launchIntent: Intent? = packageManager.getLaunchIntentForPackage(pkgName)

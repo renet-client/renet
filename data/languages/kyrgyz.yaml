@@ -781,6 +781,15 @@ translations:
   "9+ new mentions": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Аудио"
+  "Cursors": "Курсорлор"
+  "Arrows": "Жебелер"
+  "Export": "Экспорттоо"
+  "Delete asset": "Ресурсту өчүрүү"
+  "Unable to delete asset": "Ресурсту өчүрүү мүмкүн болбоду"
+  "Import texture": "Текстура импорттоо"
+  "Import custom textures or audio packs from your device": "Түзмөгүңүздөн ыңгайлаштырылган текстураларды же аудио топтомдорду импорттоңуз"
+  "Importing…": "Импорттолууда…"
 contexts:
   "Translation credits: Add your own name here when you update translations":
     "English translation by the DDNet Team": "Kyrgyz translation by chingis"

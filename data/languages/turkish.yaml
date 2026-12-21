@@ -781,6 +781,15 @@ translations:
   "Join": "Katıl"
   "not bound": "atanmamış"
   "Show cursor": "İmleci göster"
+  "Audio": "Ses"
+  "Cursors": "İmleçler"
+  "Arrows": "Oklar"
+  "Export": "Dışa aktar"
+  "Delete asset": "Varlığı sil"
+  "Unable to delete asset": "Varlık silinemedi"
+  "Import texture": "Doku içe aktar"
+  "Import custom textures or audio packs from your device": "Cihazınızdan özel dokular veya ses paketleri içe aktarın"
+  "Importing…": "İçe aktarılıyor…"
 contexts:
   "Graphics error":
     "Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in settings_ddnet.cfg in the config directory and try again.": "Başlatma başarısız oldu. Konfigürasyon klasöründeki settings_ddnet.cfg dosyasında gfx_backend ayarını OpenGL veya Vulkan olarak değiştirmeyi deneyin."

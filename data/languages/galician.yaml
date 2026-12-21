@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Son"
+  "Cursors": "Cursores"
+  "Arrows": "Frechas"
+  "Export": "Exportar"
+  "Delete asset": "Eliminar recurso"
+  "Unable to delete asset": "Non se puido eliminar o recurso"
+  "Import texture": "Importar textura"
+  "Import custom textures or audio packs from your device": "Importar texturas personalizadas ou paquetes de son desde o dispositivo"
+  "Importing…": "Importando…"
 contexts:
   "Start menu":
     "Play": "Xogar"

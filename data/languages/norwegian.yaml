@@ -781,6 +781,15 @@ translations:
   "Active: Hook": ""
   "Moved ingame": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Lyd"
+  "Cursors": "Pekere"
+  "Arrows": "Piler"
+  "Export": "Eksporter"
+  "Delete asset": "Slett ressurs"
+  "Unable to delete asset": "Kunne ikke slette ressurs"
+  "Import texture": "Importer tekstur"
+  "Import custom textures or audio packs from your device": "Importer egendefinerte teksturer eller lydpakker fra enheten"
+  "Importing…": "Importerer…"
 contexts:
   "Start menu":
     "Play": "Spill"

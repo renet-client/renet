@@ -781,6 +781,15 @@ translations:
   "Mute": ""
   "Unmute emoticons": ""
   "Mute emoticons": ""
+  "Audio": "Lyd"
+  "Cursors": "Markører"
+  "Arrows": "Pile"
+  "Export": "Eksporter"
+  "Delete asset": "Slet ressource"
+  "Unable to delete asset": "Kunne ikke slette ressource"
+  "Import texture": "Importer tekstur"
+  "Import custom textures or audio packs from your device": "Importer tilpassede teksturer eller lydpakker fra din enhed"
+  "Importing…": "Importerer…"
 contexts:
   "Start menu":
     "Play": "Spil"

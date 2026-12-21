@@ -189,6 +189,8 @@ pub enum PopupCallback {
     DemoReplaceVideo,
     /// `PopupConfirmDeleteSkin7`.
     DeleteSkin7,
+    /// `PopupConfirmDeleteAsset`.
+    DeleteAsset,
     /// `PopupConfirmDiscardTouchControlsChanges`.
     TouchDiscardChanges,
     /// `PopupConfirmResetTouchControls`.
@@ -1195,6 +1197,7 @@ impl Menus {
             PopupCallback::DeleteDemoFolder => self.popup_confirm_delete_demo(ui, ctx, true),
             PopupCallback::DemoReplaceVideo => self.popup_confirm_demo_replace_video(ctx),
             PopupCallback::DeleteSkin7 => self.popup_confirm_delete_skin7(ui, ctx),
+            PopupCallback::DeleteAsset => self.popup_confirm_delete_asset(ui, ctx),
             cb => self.run_touch_popup_callback(ui, ctx, cb),
         }
     }

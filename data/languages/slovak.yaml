@@ -781,6 +781,15 @@ translations:
   "Mute": ""
   "Unmute emoticons": ""
   "Mute emoticons": ""
+  "Audio": "Zvuk"
+  "Cursors": "Kurzory"
+  "Arrows": "Šípky"
+  "Export": "Exportovať"
+  "Delete asset": "Odstrániť zdroj"
+  "Unable to delete asset": "Zdroj sa nepodarilo odstrániť"
+  "Import texture": "Importovať textúru"
+  "Import custom textures or audio packs from your device": "Importujte vlastné textúry alebo zvukové balíky zo zariadenia"
+  "Importing…": "Importuje sa…"
 contexts:
   "Graphics error":
     "Failed during initialization. Try to change gfx_backend to OpenGL or Vulkan in settings_ddnet.cfg in the config directory and try again.": "Inicializácia zlyhala. Skúste zmeniť gfx_backend na OpenGL alebo Vulkan v settings_ddnet.cfg v adresári s konfiguráciou a skúste to znova."

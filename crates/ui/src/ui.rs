@@ -67,6 +67,7 @@ pub mod font_icon {
     pub const CLAPPERBOARD: &str = "\u{E131}";
     pub const COMMENT: &str = "\u{F075}";
     pub const COMMENT_SLASH: &str = "\u{F4B3}";
+    pub const COPY: &str = "\u{F0C5}";
     pub const DICE_FIVE: &str = "\u{F523}";
     pub const DICE_FOUR: &str = "\u{F524}";
     pub const DICE_ONE: &str = "\u{F525}";

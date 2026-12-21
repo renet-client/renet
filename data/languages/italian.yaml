@@ -781,6 +781,15 @@ translations:
   "Active: Fire": ""
   "Active: Hook": ""
   "https://wiki.ddnet.org/wiki/Mapping": ""
+  "Audio": "Audio"
+  "Cursors": "Cursori"
+  "Arrows": "Frecce"
+  "Export": "Esporta"
+  "Delete asset": "Elimina risorsa"
+  "Unable to delete asset": "Impossibile eliminare la risorsa"
+  "Import texture": "Importa texture"
+  "Import custom textures or audio packs from your device": "Importa texture personalizzate o pacchetti audio dal dispositivo"
+  "Importing…": "Importazione…"
 contexts:
   "Start menu":
     "Play": "Gioca"

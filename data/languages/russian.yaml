@@ -781,6 +781,15 @@ translations:
   "Join": "Присоединиться"
   "not bound": "Не назначено"
   "Show cursor": "Показать курсор"
+  "Audio": "Аудио"
+  "Cursors": "Курсоры"
+  "Arrows": "Стрелки"
+  "Export": "Экспорт"
+  "Delete asset": "Удалить ресурс"
+  "Unable to delete asset": "Не удалось удалить ресурс"
+  "Import texture": "Импорт текстуры"
+  "Import custom textures or audio packs from your device": "Импортировать свои текстуры или аудиопаки с устройства"
+  "Importing…": "Импорт…"
 contexts:
   "Start menu":
     "Play": "Играть"

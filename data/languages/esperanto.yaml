@@ -781,6 +781,15 @@ translations:
   "FPM": ""
   "Spree": ""
   "Best": ""
+  "Audio": "Sono"
+  "Cursors": "Kursoroj"
+  "Arrows": "Sagoj"
+  "Export": "Eksporti"
+  "Delete asset": "Forigi rimedon"
+  "Unable to delete asset": "Ne eblis forigi rimedon"
+  "Import texture": "Importi teksturon"
+  "Import custom textures or audio packs from your device": "Importi proprajn teksturojn aŭ sonpakojn el via aparato"
+  "Importing…": "Importante…"
 contexts:
   "Start menu":
     "Play": "Ludi"

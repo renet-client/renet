@@ -309,6 +309,10 @@ pub trait MenusApi: Component {
     fn is_active(&self) -> bool;
     fn can_display_warning(&self) -> bool;
     fn set_active(&mut self, ctx: &mut Ctx<'_>, active: bool);
+    /// Clears cached preview lists in the Assets settings tab.
+    fn clear_asset_preview_lists(&mut self, _gfx: &mut renet_graphics::Graphics) {}
+    /// Updates menu background music playback state.
+    fn update_music_state(&mut self, _ctx: &mut Ctx<'_>) {}
     /// `RenderLoading(pCaption, pContent, IncreaseCounter)`.
     fn render_loading(
         &mut self,
