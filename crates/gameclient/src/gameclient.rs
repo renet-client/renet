@@ -1744,12 +1744,13 @@ impl EngineGameClient for GameClient {
             ctx.with_component(id, |c, ctx| c.on_console_init(ctx));
         }
 
-        ctx.chain("cl_languagefile", |c, r| {
+        ctx.chain("cl_languagefile", |_, r| {
             // the language changes when the value changes after start
-            let _ = (c, r);
-            Some(Box::new(|ctx: &mut Ctx<'_>| {
-                let _ = ctx;
-            }))
+            (r.num_arguments() > 0).then(|| {
+                Box::new(|ctx: &mut Ctx<'_>| {
+                    ctx.gs.language_changed = true;
+                }) as _
+            })
         });
 
         for name in [

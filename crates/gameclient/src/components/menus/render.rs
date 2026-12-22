@@ -754,6 +754,7 @@ impl Menus {
         if old_selected != self.selected_language && self.selected_language >= 0 {
             ctx.client.config_mut().cl_languagefile =
                 languages[self.selected_language as usize].filename.clone();
+            ctx.gs.language_changed = true;
             self.pending.push(Pending::LanguageChange);
         }
 
