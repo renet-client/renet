@@ -246,6 +246,26 @@ impl UdpNetSocket {
         s.and_then(|s| s.local_addr().ok())
     }
 
+    fn send_v4(&self, s: &UdpSocket, addr: &NetAddr, ip: Ipv4Addr, data: &[u8]) -> i32 {
+        match s.send_to(data, SocketAddrV4::new(ip, addr.port)) {
+            Ok(n) => n as i32,
+            Err(e) => {
+                self.send_failed(addr, &e);
+                -1
+            }
+        }
+    }
+
+    fn send_v6(&self, s: &UdpSocket, addr: &NetAddr, ip: Ipv6Addr, data: &[u8]) -> i32 {
+        match s.send_to(data, SocketAddrV6::new(ip, addr.port, 0, 0)) {
+            Ok(n) => n as i32,
+            Err(e) => {
+                self.send_failed(addr, &e);
+                -1
+            }
+        }
+    }
+
     fn send_failed(&self, addr: &NetAddr, err: &io::Error) {
         // iOS closes the sockets of suspended apps; sending then fails with EPIPE.
         if self.broken.load(Ordering::Relaxed) || err.kind() != io::ErrorKind::BrokenPipe {
@@ -287,20 +307,21 @@ impl NetSocket for UdpNetSocket {
 
     fn send(&self, addr: &NetAddr, data: &[u8]) -> i32 {
         let mut d = -1;
+        let is_broadcast = addr.type_ & NETTYPE_LINK_BROADCAST != 0;
         if addr.type_ & NETTYPE_IPV4 != 0 {
             if let Some(s) = &self.ipv4 {
-                let ip = if addr.type_ & NETTYPE_LINK_BROADCAST != 0 {
-                    Ipv4Addr::BROADCAST
-                } else {
-                    Ipv4Addr::new(addr.ip[0], addr.ip[1], addr.ip[2], addr.ip[3])
-                };
-                d = match s.send_to(data, SocketAddrV4::new(ip, addr.port)) {
-                    Ok(n) => n as i32,
-                    Err(e) => {
-                        self.send_failed(addr, &e);
-                        -1
+                if is_broadcast {
+                    d = self.send_v4(s, addr, Ipv4Addr::BROADCAST, data);
+                    // Send to loopback too so LAN discovery works on hosts where
+                    // 255.255.255.255 does not loop back (hotspots, offline, AP isolation).
+                    let lo = self.send_v4(s, addr, Ipv4Addr::LOCALHOST, data);
+                    if lo >= 0 {
+                        d = lo;
                     }
-                };
+                } else {
+                    let ip = Ipv4Addr::new(addr.ip[0], addr.ip[1], addr.ip[2], addr.ip[3]);
+                    d = self.send_v4(s, addr, ip, data);
+                }
             } else {
                 log(
                     Level::Error,
@@ -311,19 +332,16 @@ impl NetSocket for UdpNetSocket {
         }
         if addr.type_ & NETTYPE_IPV6 != 0 {
             if let Some(s) = &self.ipv6 {
-                let ip = if addr.type_ & NETTYPE_LINK_BROADCAST != 0 {
-                    // multicast, link local scope, all nodes
-                    Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1)
-                } else {
-                    Ipv6Addr::from(addr.ip)
-                };
-                d = match s.send_to(data, SocketAddrV6::new(ip, addr.port, 0, 0)) {
-                    Ok(n) => n as i32,
-                    Err(e) => {
-                        self.send_failed(addr, &e);
-                        -1
+                if is_broadcast {
+                    let mcast = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
+                    d = self.send_v6(s, addr, mcast, data);
+                    let lo = self.send_v6(s, addr, Ipv6Addr::LOCALHOST, data);
+                    if lo >= 0 {
+                        d = lo;
                     }
-                };
+                } else {
+                    d = self.send_v6(s, addr, Ipv6Addr::from(addr.ip), data);
+                }
             } else {
                 log(
                     Level::Error,
@@ -377,5 +395,42 @@ pub fn net_socket_read_wait(sock: &UdpNetSocket, timeout: std::time::Duration) -
             return false;
         }
         std::thread::sleep((deadline - now).min(std::time::Duration::from_millis(1)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::addr::NETADDR_ZEROED;
+
+    #[test]
+    fn link_broadcast_reaches_local_loopback_listener() {
+        let listener = UdpSocket::bind("127.0.0.1:0").expect("bind loopback listener");
+        let port = listener.local_addr().expect("listener addr").port();
+        listener
+            .set_read_timeout(Some(std::time::Duration::from_millis(500)))
+            .expect("set timeout");
+
+        let client = net_udp_create(NetAddr {
+            type_: NETTYPE_IPV4,
+            ..NETADDR_ZEROED
+        })
+        .expect("create udp socket");
+
+        let probe = b"lan_probe";
+        let sent = client.send(
+            &NetAddr {
+                type_: NETTYPE_IPV4 | NETTYPE_LINK_BROADCAST,
+                port,
+                ..NETADDR_ZEROED
+            },
+            probe,
+        );
+        assert_eq!(sent, probe.len() as i32);
+
+        let mut buf = [0u8; 64];
+        let (n, from) = listener.recv_from(&mut buf).expect("recv loopback broadcast");
+        assert_eq!(&buf[..n], probe);
+        assert!(from.ip().is_loopback());
     }
 }

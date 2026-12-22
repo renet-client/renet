@@ -34,3 +34,7 @@ This document tracks visible differences between ReNet and the original DDNet cl
 
 7. **Address-only copy button in in-game Server Info**
    - In the in-game pause/server info menu (`RenderServerInfo`), a `Copy` icon button is placed next to `Address: <address>` to copy only the server address (`info.address`) to the clipboard.
+
+8. **LAN discovery loopback fallback & deduplication**
+   - When sending UDP packets with `NETTYPE_LINK_BROADCAST`, `UdpNetSocket::send` also sends a copy to loopback (`127.0.0.1` for IPv4, `::1` for IPv6) so local servers on the same machine remain visible in the LAN browser even when routers/hotspots/AP-isolation or offline hosts drop broadcast/link-local multicast traffic.
+   - `ServerBrowser::on_server_info_update` deduplicates `TYPE_LAN` responses from the same port and server identity when at least one response address is loopback.

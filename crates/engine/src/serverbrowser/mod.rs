@@ -22,9 +22,9 @@ use std::sync::Arc;
 use renet_console::config::SharedConfigManager;
 use renet_console::{CFGFLAG_CLIENT, Config, Console, OUTPUT_LEVEL_DEBUG, OUTPUT_LEVEL_STANDARD};
 use renet_net::addr::{
-    NETADDR_ZEROED, NETTYPE_LINK_BROADCAST, NETTYPE_TW7, NETTYPE_WEBSOCKET_IPV4,
-    NETTYPE_WEBSOCKET_IPV6, NetAddr, net_addr_comp, net_addr_from_str, net_addr_str,
-    net_addr_url_str,
+    NETADDR_ZEROED, NETTYPE_IPV4, NETTYPE_IPV6, NETTYPE_LINK_BROADCAST, NETTYPE_TW7,
+    NETTYPE_WEBSOCKET_IPV4, NETTYPE_WEBSOCKET_IPV6, NetAddr, net_addr_comp, net_addr_from_str,
+    net_addr_str, net_addr_url_str,
 };
 use renet_net::network::{NETSENDFLAG_CONNLESS, NETSENDFLAG_EXTENDED, NetChunk};
 use renet_net::random::RandomSource;
@@ -1162,6 +1162,24 @@ impl ServerBrowser {
             {
                 return;
             }
+            if entry.is_none()
+                && let Some(existing) = self.find_lan_loopback_duplicate(addr, info)
+            {
+                let existing_tw7 = self.entries[existing]
+                    .info
+                    .addrs()
+                    .first()
+                    .is_some_and(|a| a.type_ & NETTYPE_TW7 != 0);
+                let incoming_tw7 = addr.type_ & NETTYPE_TW7 != 0;
+                if incoming_tw7 && !existing_tw7 {
+                    return;
+                }
+                entry = Some(if !incoming_tw7 && existing_tw7 {
+                    self.replace_entry(existing, &[*addr], host)
+                } else {
+                    existing
+                });
+            }
             if entry.is_none() {
                 entry = Some(self.add(&[*addr], host));
             }
@@ -2219,5 +2237,106 @@ impl ServerBrowser {
 
     pub fn net_version(&self) -> &str {
         &self.net_version
+    }
+
+    fn find_lan_loopback_duplicate(&self, addr: &NetAddr, info: &ServerInfo) -> Option<usize> {
+        let incoming_loopback = is_loopback_addr(addr);
+        self.entries.iter().position(|e| {
+            let same_port = e.info.addrs().iter().any(|a| a.port == addr.port);
+            if !same_port {
+                return false;
+            }
+            let any_loopback =
+                incoming_loopback || e.info.addrs().iter().any(is_loopback_addr);
+            if !any_loopback {
+                return false;
+            }
+            !e.got_info
+                || (e.info.name == info.name
+                    && e.info.map == info.map
+                    && e.info.game_type == info.game_type)
+        })
+    }
+}
+
+fn is_loopback_addr(addr: &NetAddr) -> bool {
+    if addr.type_ & (NETTYPE_IPV4 | NETTYPE_WEBSOCKET_IPV4) != 0 {
+        addr.ip[0] == 127
+    } else if addr.type_ & (NETTYPE_IPV6 | NETTYPE_WEBSOCKET_IPV6) != 0 {
+        addr.ip == std::net::Ipv6Addr::LOCALHOST.octets()
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestHost {
+        cfg: Config,
+        favs: Favorites,
+        now: i64,
+    }
+
+    impl BrowserHost for TestHost {
+        fn config(&self) -> &Config {
+            &self.cfg
+        }
+        fn config_mut(&mut self) -> &mut Config {
+            &mut self.cfg
+        }
+        fn time_get(&self) -> i64 {
+            self.now
+        }
+        fn net_type(&self) -> u32 {
+            NETTYPE_IPV4 | NETTYPE_IPV6
+        }
+        fn send(&mut self, _chunk: &NetChunk) {}
+        fn favorites(&self) -> &Favorites {
+            &self.favs
+        }
+        fn friend_state(&self, _name: &str, _clan: &str) -> i32 {
+            FRIEND_NO
+        }
+        fn print(&mut self, _level: i32, _system: &str, _line: &str) {}
+    }
+
+    struct TestRng;
+
+    impl RandomSource for TestRng {
+        fn fill(&self, buf: &mut [u8]) {
+            buf.fill(0x42);
+        }
+    }
+
+    #[test]
+    fn lan_deduplicates_loopback_and_lan_ip_for_same_server() {
+        let mut sb = ServerBrowser::new(Arc::new(TestRng));
+        let mut host = TestHost {
+            cfg: Config::default(),
+            favs: Favorites::default(),
+            now: 1000,
+        };
+        sb.refresh(TYPE_LAN, true, &mut host);
+
+        let mut bc = NETADDR_ZEROED;
+        bc.type_ = NETTYPE_IPV4 | NETTYPE_IPV6 | NETTYPE_LINK_BROADCAST;
+        let token = sb.generate_token(&bc);
+
+        let mut info = ServerInfo::default();
+        info.type_ = SERVERINFO_EXTENDED;
+        info.name = "Local Test".to_owned();
+        info.map = "dm1".to_owned();
+        info.game_type = "DDraceNetwork".to_owned();
+
+        let lo = net_addr_from_str("127.0.0.1:8303").expect("loopback");
+        let lan = net_addr_from_str("192.168.1.10:8303").expect("lan");
+        let lo6 = net_addr_from_str("[::1]:8303").expect("loopback6");
+
+        sb.on_server_info_update(&lo, token, &info, &mut host);
+        sb.on_server_info_update(&lan, token, &info, &mut host);
+        sb.on_server_info_update(&lo6, token, &info, &mut host);
+        assert_eq!(sb.num_servers(), 1);
     }
 }
