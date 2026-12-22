@@ -507,14 +507,16 @@ impl Component for Menus {
 
             if self.menu_active {
                 ui.render_back_button();
-                let pos = ui.ui.mouse_pos();
-                if let Some(rt) = ctx.media.render_tools.borrow().as_ref() {
-                    rt.render_cursor(
-                        ui.gfx,
-                        cursor_texture,
-                        renet_graphics::Vec2::new(pos.x, pos.y),
-                        24.0,
-                    );
+                if !cfg!(any(target_os = "android", target_os = "ios")) {
+                    let pos = ui.ui.mouse_pos();
+                    if let Some(rt) = ctx.media.render_tools.borrow().as_ref() {
+                        rt.render_cursor(
+                            ui.gfx,
+                            cursor_texture,
+                            renet_graphics::Vec2::new(pos.x, pos.y),
+                            24.0,
+                        );
+                    }
                 }
             }
 

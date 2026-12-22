@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="asset_import_picker_error">Не удалось открыть выбор файла.</string>
+	<string name="asset_import_storage_error">Каталог внешнего хранилища недоступен.</string>
+	<string name="asset_import_read_error">Не удалось прочитать файл \'%1$s\'.</string>
+	<string name="asset_import_invalid_png">Неподходящий формат: файл \'%1$s\' не является корректным PNG.</string>
+	<string name="asset_import_invalid_zip">Неподходящий формат: файл \'%1$s\' не является корректным ZIP-архивом.</string>
+	<string name="asset_import_invalid_texture_zip_entry">Архив \'%1$s\' содержит неподходящие или повреждённые изображения (нужен корректный PNG).</string>
+	<string name="asset_import_invalid_audio_zip_entry">Архив \'%1$s\' содержит неподходящие или повреждённые аудиофайлы (нужны корректные .wv или .opus).</string>
+	<string name="asset_import_archive_empty">Архив \'%1$s\' не содержит подходящих файлов.</string>
+	<string name="asset_import_unsupported_audio">Неподходящий формат файла \'%1$s\' (ожидается .zip-архив с аудио).</string>
+	<string name="asset_import_unsupported_texture">Неподходящий формат файла \'%1$s\' (ожидается .png или .zip).</string>
+	<string name="asset_import_failed">Ошибка импорта.</string>
+	<string name="asset_export_failed">Не удалось экспортировать \'%1$s\'.</string>
+</resources>

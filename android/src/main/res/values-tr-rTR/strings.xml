@@ -11,4 +11,16 @@
 	<string name="server_notification_channel_description">Yerel DDNet-Sunucu çalışırken kontrol etmek için bildirim.</string>
 	<string name="server_error_external_files_inaccessible">DDNet-Sunucu çalıştırılırken hata oluştu: harici dosyalar dizinine erişilemedi.</string>
 	<string name="server_error_exit_code">DDNet-Sunucu \'%1$d\' hata kodu ile durduruldu.</string>
+	<string name="asset_import_picker_error">Dosya seçici açılamadı.</string>
+	<string name="asset_import_storage_error">Harici dosyalar dizini kullanılamıyor.</string>
+	<string name="asset_import_read_error">\'%1$s\' dosyası okunamadı.</string>
+	<string name="asset_import_invalid_png">Desteklenmeyen biçim: \'%1$s\' geçerli bir PNG dosyası değil.</string>
+	<string name="asset_import_invalid_zip">Desteklenmeyen biçim: \'%1$s\' geçerli bir ZIP arşivi değil.</string>
+	<string name="asset_import_invalid_texture_zip_entry">\'%1$s\' arşivi geçersiz veya desteklenmeyen görüntü dosyaları içeriyor (geçerli PNG gerekli).</string>
+	<string name="asset_import_invalid_audio_zip_entry">\'%1$s\' arşivi geçersiz veya desteklenmeyen ses dosyaları içeriyor (geçerli .wv veya .opus gerekli).</string>
+	<string name="asset_import_archive_empty">\'%1$s\' arşivi geçerli dosya içermiyor.</string>
+	<string name="asset_import_unsupported_audio">\'%1$s\' için desteklenmeyen biçim (.zip ses paketi bekleniyor).</string>
+	<string name="asset_import_unsupported_texture">\'%1$s\' için desteklenmeyen biçim (.png veya .zip bekleniyor).</string>
+	<string name="asset_import_failed">İçe aktarma başarısız oldu.</string>
+	<string name="asset_export_failed">\'%1$s\' dışa aktarılamadı.</string>
 </resources>

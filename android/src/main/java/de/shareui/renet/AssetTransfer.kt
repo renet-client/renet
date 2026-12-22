@@ -3,16 +3,20 @@ package de.shareui.renet
 import android.app.Activity
 import android.content.ClipData
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -22,6 +26,17 @@ import java.util.zip.ZipOutputStream
 
 internal object AssetTransfer {
 	const val REQUEST_IMPORT_ASSETS: Int = 4107
+
+	private val PNG_MAGIC: ByteArray = byteArrayOf(
+		0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+	)
+	private val ZIP_MAGIC_LOCAL: ByteArray = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+	private val ZIP_MAGIC_EMPTY: ByteArray = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
+	private val ZIP_MAGIC_SPANNED: ByteArray = byteArrayOf(0x50, 0x4B, 0x07, 0x08)
+	private val WV_MAGIC: ByteArray = byteArrayOf(0x77, 0x76, 0x70, 0x6B)
+	private val OGG_MAGIC: ByteArray = byteArrayOf(0x4F, 0x67, 0x67, 0x53)
+
+	private data class ZipImportResult(val extracted: Int, val error: String)
 
 	private val importing: AtomicBoolean = AtomicBoolean(false)
 	private val importFinished: AtomicBoolean = AtomicBoolean(false)
@@ -60,8 +75,8 @@ internal object AssetTransfer {
 		activity.runOnUiThread {
 			try {
 				activity.startActivityForResult(intent, REQUEST_IMPORT_ASSETS)
-			} catch (e: Exception) {
-				errorMessage.set(e.message ?: "Failed to open file picker")
+			} catch (_: Exception) {
+				errorMessage.set(activity.getString(R.string.asset_import_picker_error))
 				importFinished.set(true)
 			}
 		}
@@ -80,7 +95,7 @@ internal object AssetTransfer {
 		val appContext = activity.applicationContext
 		val baseDir = appContext.getExternalFilesDir(null)
 		if (baseDir == null || assetDir.isEmpty()) {
-			errorMessage.set("External files directory is unavailable")
+			errorMessage.set(appContext.getString(R.string.asset_import_storage_error))
 			importFinished.set(true)
 			return
 		}
@@ -93,9 +108,9 @@ internal object AssetTransfer {
 
 		Thread {
 			try {
-				runImport(appContext.contentResolver, baseDir, assetDir, isAudio, uris)
+				runImport(appContext, appContext.contentResolver, baseDir, assetDir, isAudio, uris)
 			} catch (e: Exception) {
-				errorMessage.set(e.message ?: "Import failed")
+				errorMessage.set(e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.asset_import_failed))
 			} finally {
 				progressPermille.set(1000)
 				importing.set(false)
@@ -111,6 +126,13 @@ internal object AssetTransfer {
 			try {
 				val src = resolvePath(baseDir, sourcePath)
 				if (!src.exists()) {
+					activity.runOnUiThread {
+						Toast.makeText(
+							appContext,
+							appContext.getString(R.string.asset_export_failed, displayName),
+							Toast.LENGTH_LONG
+						).show()
+					}
 					return@Thread
 				}
 				val exportDir = File(appContext.cacheDir, "export")
@@ -145,9 +167,24 @@ internal object AssetTransfer {
 					addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 				}
 				activity.runOnUiThread {
-					activity.startActivity(chooser)
+					try {
+						activity.startActivity(chooser)
+					} catch (_: Exception) {
+						Toast.makeText(
+							appContext,
+							appContext.getString(R.string.asset_export_failed, displayName),
+							Toast.LENGTH_LONG
+						).show()
+					}
 				}
 			} catch (_: Exception) {
+				activity.runOnUiThread {
+					Toast.makeText(
+						appContext,
+						appContext.getString(R.string.asset_export_failed, displayName),
+						Toast.LENGTH_LONG
+					).show()
+				}
 			}
 		}.start()
 	}
@@ -166,6 +203,7 @@ internal object AssetTransfer {
 	}
 
 	private fun runImport(
+		context: Context,
 		resolver: ContentResolver,
 		baseDir: File,
 		assetDir: String,
@@ -173,7 +211,10 @@ internal object AssetTransfer {
 		uris: List<Uri>
 	) {
 		val destRoot = File(baseDir, "user/assets/$assetDir")
-		destRoot.mkdirs()
+		if (!destRoot.exists() && !destRoot.mkdirs()) {
+			errorMessage.set(context.getString(R.string.asset_import_storage_error))
+			return
+		}
 
 		val itemNames = uris.map { queryDisplayName(resolver, it) }
 		val stepCounts = IntArray(uris.size)
@@ -193,8 +234,12 @@ internal object AssetTransfer {
 		}
 
 		var completedSteps = 0
-		var importedAny = false
 		var firstError = ""
+		val recordError = { msg: String ->
+			if (firstError.isEmpty() && msg.isNotEmpty()) {
+				firstError = msg
+			}
+		}
 
 		for (i in uris.indices) {
 			val uri = uris[i]
@@ -202,124 +247,302 @@ internal object AssetTransfer {
 			currentLabel.set(fileName)
 
 			if (fileName.endsWith(".zip", ignoreCase = true)) {
-				val stem = fileName.substring(0, fileName.length - 4)
-				val extracted = importZip(resolver, uri, destRoot, stem) {
-					completedSteps++
-					progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
-				}
-				if (extracted > 0) {
-					importedAny = true
-				} else if (firstError.isEmpty()) {
-					firstError = "Archive '$fileName' contains no valid files"
-				}
-			} else if (!isAudio && fileName.endsWith(".png", ignoreCase = true)) {
-				val stem = sanitizeAssetName(fileName.substring(0, fileName.length - 4), "custom")
-				val outFile = File(destRoot, "$stem.png")
-				resolver.openInputStream(uri)?.use { input ->
-					FileOutputStream(outFile).use { output ->
-						input.copyTo(output)
+				when (isValidZipFile(resolver, uri)) {
+					null -> {
+						recordError(context.getString(R.string.asset_import_read_error, fileName))
+						completedSteps += stepCounts[i]
+						progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
+					}
+					false -> {
+						recordError(context.getString(R.string.asset_import_invalid_zip, fileName))
+						completedSteps += stepCounts[i]
+						progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
+					}
+					true -> {
+						val stem = fileName.substring(0, fileName.length - 4)
+						val res = importZip(context, resolver, uri, fileName, destRoot, isAudio, stem) {
+							completedSteps++
+							progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
+						}
+						if (res.error.isNotEmpty()) {
+							recordError(res.error)
+						}
 					}
 				}
-				importedAny = true
+			} else if (!isAudio && fileName.endsWith(".png", ignoreCase = true)) {
+				val err = importPng(context, resolver, uri, fileName, destRoot)
+				if (err != null) {
+					recordError(err)
+				}
 				completedSteps += stepCounts[i]
 				progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
 			} else {
-				if (firstError.isEmpty()) {
-					firstError = if (isAudio) {
-						"Expected a .zip archive for audio pack"
+				val header = try {
+					resolver.openInputStream(uri)?.use { readHeader(it, 1) }
+				} catch (_: Exception) {
+					null
+				}
+				if (header == null) {
+					recordError(context.getString(R.string.asset_import_read_error, fileName))
+				} else {
+					val resId = if (isAudio) {
+						R.string.asset_import_unsupported_audio
 					} else {
-						"Unsupported file '$fileName' (expected .png or .zip)"
+						R.string.asset_import_unsupported_texture
 					}
+					recordError(context.getString(resId, fileName))
 				}
 				completedSteps += stepCounts[i]
 				progressPermille.set(((completedSteps * 1000L) / totalSteps).toInt().coerceIn(0, 999))
 			}
 		}
 
-		if (!importedAny && firstError.isNotEmpty()) {
+		if (firstError.isNotEmpty()) {
 			errorMessage.set(firstError)
+		}
+	}
+
+	private fun readHeader(input: InputStream, maxLen: Int): ByteArray {
+		val buf = ByteArray(maxLen)
+		var total = 0
+		while (total < maxLen) {
+			val n = input.read(buf, total, maxLen - total)
+			if (n <= 0) {
+				break
+			}
+			total += n
+		}
+		return if (total == maxLen) buf else buf.copyOf(total)
+	}
+
+	private fun matchesMagic(header: ByteArray, magic: ByteArray): Boolean {
+		if (header.size < magic.size) {
+			return false
+		}
+		for (i in magic.indices) {
+			if (header[i] != magic[i]) {
+				return false
+			}
+		}
+		return true
+	}
+
+	private fun isZipMagic(header: ByteArray): Boolean {
+		return matchesMagic(header, ZIP_MAGIC_LOCAL) ||
+			matchesMagic(header, ZIP_MAGIC_EMPTY) ||
+			matchesMagic(header, ZIP_MAGIC_SPANNED)
+	}
+
+	private fun isValidZipFile(resolver: ContentResolver, uri: Uri): Boolean? {
+		return try {
+			val stream = resolver.openInputStream(uri) ?: return null
+			stream.use { input ->
+				val header = readHeader(input, 4)
+				isZipMagic(header)
+			}
+		} catch (_: Exception) {
+			null
+		}
+	}
+
+	private fun importPng(
+		context: Context,
+		resolver: ContentResolver,
+		uri: Uri,
+		fileName: String,
+		destRoot: File
+	): String? {
+		val stem = sanitizeAssetName(fileName.substring(0, fileName.length - 4), "custom")
+		val outFile = File(destRoot, "$stem.png")
+		return try {
+			val stream = resolver.openInputStream(uri)
+				?: return context.getString(R.string.asset_import_read_error, fileName)
+			stream.use { input ->
+				val header = readHeader(input, PNG_MAGIC.size)
+				if (!matchesMagic(header, PNG_MAGIC)) {
+					return context.getString(R.string.asset_import_invalid_png, fileName)
+				}
+				try {
+					FileOutputStream(outFile).use { output ->
+						output.write(header)
+						input.copyTo(output)
+					}
+				} catch (e: IOException) {
+					outFile.delete()
+					throw e
+				}
+			}
+			null
+		} catch (_: Exception) {
+			outFile.delete()
+			context.getString(R.string.asset_import_read_error, fileName)
+		}
+	}
+
+	private fun expectedZipEntryMagic(relPath: String, isAudio: Boolean): ByteArray? {
+		return if (isAudio) {
+			when {
+				relPath.endsWith(".wv", ignoreCase = true) -> WV_MAGIC
+				relPath.endsWith(".opus", ignoreCase = true) -> OGG_MAGIC
+				else -> null
+			}
+		} else {
+			if (relPath.endsWith(".png", ignoreCase = true)) PNG_MAGIC else null
 		}
 	}
 
 	private fun countZipEntries(resolver: ContentResolver, uri: Uri): Int {
 		var count = 0
-		resolver.openInputStream(uri)?.use { raw ->
-			ZipInputStream(BufferedInputStream(raw)).use { zip ->
-				var entry: ZipEntry? = zip.nextEntry
-				while (entry != null) {
-					if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
-						count++
+		try {
+			resolver.openInputStream(uri)?.use { raw ->
+				ZipInputStream(BufferedInputStream(raw)).use { zip ->
+					var entry: ZipEntry? = zip.nextEntry
+					while (entry != null) {
+						if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
+							count++
+						}
+						zip.closeEntry()
+						entry = zip.nextEntry
 					}
-					zip.closeEntry()
-					entry = zip.nextEntry
 				}
 			}
+		} catch (_: Exception) {
+			return 1
 		}
 		return count
 	}
 
 	private fun importZip(
+		context: Context,
 		resolver: ContentResolver,
 		uri: Uri,
+		fileName: String,
 		destRoot: File,
+		isAudio: Boolean,
 		archiveStem: String,
 		onEntryDone: () -> Unit
-	): Int {
+	): ZipImportResult {
 		val entryPaths = ArrayList<String>()
-		resolver.openInputStream(uri)?.use { raw ->
-			ZipInputStream(BufferedInputStream(raw)).use { zip ->
-				var entry: ZipEntry? = zip.nextEntry
-				while (entry != null) {
-					if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
-						normalizeZipEntry(entry.name)?.let { entryPaths.add(it) }
+		var sawUnsupportedOrInvalid = false
+		try {
+			val stream = resolver.openInputStream(uri)
+				?: return ZipImportResult(0, context.getString(R.string.asset_import_read_error, fileName))
+			stream.use { raw ->
+				ZipInputStream(BufferedInputStream(raw)).use { zip ->
+					var entry: ZipEntry? = zip.nextEntry
+					while (entry != null) {
+						if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
+							val norm = normalizeZipEntry(entry.name)
+							if (norm != null) {
+								if (expectedZipEntryMagic(norm, isAudio) != null) {
+									entryPaths.add(norm)
+								} else {
+									sawUnsupportedOrInvalid = true
+								}
+							}
+						}
+						zip.closeEntry()
+						entry = zip.nextEntry
 					}
-					zip.closeEntry()
-					entry = zip.nextEntry
 				}
 			}
+		} catch (_: Exception) {
+			return ZipImportResult(0, context.getString(R.string.asset_import_invalid_zip, fileName))
 		}
 		if (entryPaths.isEmpty()) {
-			return 0
+			val err = if (sawUnsupportedOrInvalid) {
+				val resId = if (isAudio) {
+					R.string.asset_import_invalid_audio_zip_entry
+				} else {
+					R.string.asset_import_invalid_texture_zip_entry
+				}
+				context.getString(resId, fileName)
+			} else {
+				context.getString(R.string.asset_import_archive_empty, fileName)
+			}
+			return ZipImportResult(0, err)
 		}
 
 		val (folderName, stripPrefix) = resolveZipFolderAndPrefix(entryPaths, archiveStem)
 		val targetDir = File(destRoot, folderName)
-		targetDir.mkdirs()
+		val targetDirExisted = targetDir.exists()
 		val targetCanonical = targetDir.canonicalPath + File.separator
 
 		var extracted = 0
-		resolver.openInputStream(uri)?.use { raw ->
-			ZipInputStream(BufferedInputStream(raw)).use { zip ->
-				var entry: ZipEntry? = zip.nextEntry
-				while (entry != null) {
-					if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
-						val norm = normalizeZipEntry(entry.name)
-						if (norm != null) {
-							val rel = if (stripPrefix.isNotEmpty() && norm.startsWith(stripPrefix)) {
-								norm.substring(stripPrefix.length)
-							} else {
-								norm
-							}
-							if (rel.isNotEmpty()) {
-								val outFile = File(targetDir, rel)
-								if (outFile.canonicalPath.startsWith(targetCanonical)) {
-									outFile.parentFile?.mkdirs()
-									currentLabel.set(outFile.name)
-									FileOutputStream(outFile).use { output ->
-										zip.copyTo(output)
+		try {
+			val stream = resolver.openInputStream(uri)
+				?: return ZipImportResult(0, context.getString(R.string.asset_import_read_error, fileName))
+			stream.use { raw ->
+				ZipInputStream(BufferedInputStream(raw)).use { zip ->
+					var entry: ZipEntry? = zip.nextEntry
+					while (entry != null) {
+						if (!entry.isDirectory && !isIgnoredZipEntry(entry.name)) {
+							val norm = normalizeZipEntry(entry.name)
+							if (norm != null) {
+								val magic = expectedZipEntryMagic(norm, isAudio)
+								val rel = if (stripPrefix.isNotEmpty() && norm.startsWith(stripPrefix)) {
+									norm.substring(stripPrefix.length)
+								} else {
+									norm
+								}
+								if (magic == null) {
+									sawUnsupportedOrInvalid = true
+								} else if (rel.isNotEmpty()) {
+									val outFile = File(targetDir, rel)
+									if (outFile.canonicalPath.startsWith(targetCanonical)) {
+										val header = readHeader(zip, magic.size)
+										if (!matchesMagic(header, magic)) {
+											sawUnsupportedOrInvalid = true
+										} else {
+											if (!targetDir.exists()) {
+												targetDir.mkdirs()
+											}
+											outFile.parentFile?.mkdirs()
+											currentLabel.set(outFile.name)
+											try {
+												FileOutputStream(outFile).use { output ->
+													output.write(header)
+													zip.copyTo(output)
+												}
+												extracted++
+											} catch (e: IOException) {
+												outFile.delete()
+												throw e
+											}
+										}
 									}
-									extracted++
 								}
 							}
+							onEntryDone()
 						}
-						onEntryDone()
+						zip.closeEntry()
+						entry = zip.nextEntry
 					}
-					zip.closeEntry()
-					entry = zip.nextEntry
 				}
 			}
+		} catch (_: Exception) {
+			if (extracted == 0 && !targetDirExisted && targetDir.exists()) {
+				targetDir.deleteRecursively()
+			}
+			return ZipImportResult(extracted, context.getString(R.string.asset_import_invalid_zip, fileName))
 		}
-		return extracted
+
+		if (extracted == 0 && !targetDirExisted && targetDir.exists()) {
+			targetDir.deleteRecursively()
+		}
+		val err = if (sawUnsupportedOrInvalid) {
+			val resId = if (isAudio) {
+				R.string.asset_import_invalid_audio_zip_entry
+			} else {
+				R.string.asset_import_invalid_texture_zip_entry
+			}
+			context.getString(resId, fileName)
+		} else if (extracted == 0) {
+			context.getString(R.string.asset_import_archive_empty, fileName)
+		} else {
+			""
+		}
+		return ZipImportResult(extracted, err)
 	}
 
 	private fun resolveZipFolderAndPrefix(entryPaths: List<String>, archiveStem: String): Pair<String, String> {

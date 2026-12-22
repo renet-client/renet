@@ -430,7 +430,7 @@ impl Default for UiConfig {
             ui_mousesens: 200,
             ui_controller_sens: 100,
             ui_smooth_scroll_time: 500,
-            cl_back_button: if cfg!(target_os = "android") { 1 } else { 0 },
+            cl_back_button: if cfg!(target_os = "ios") { 1 } else { 0 },
             cl_back_button_x: 5000,
             cl_back_button_y: 5000,
         }

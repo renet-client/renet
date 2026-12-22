@@ -279,51 +279,53 @@ impl Menus {
         }
 
         // switches
-        let (window_mode_drop_down, rest) = main_view.h_split_top(20.0);
-        main_view = rest;
+        if !cfg!(target_os = "android") {
+            let (window_mode_drop_down, rest) = main_view.h_split_top(20.0);
+            main_view = rest;
 
-        let window_modes = [
-            localize("Windowed"),
-            localize("Windowed borderless"),
-            localize("Windowed fullscreen"),
-            localize("Desktop fullscreen"),
-            localize("Fullscreen"),
-        ];
-        let window_mode_strs: Vec<&str> = window_modes.iter().map(String::as_str).collect();
+            let window_modes = [
+                localize("Windowed"),
+                localize("Windowed borderless"),
+                localize("Windowed fullscreen"),
+                localize("Desktop fullscreen"),
+                localize("Fullscreen"),
+            ];
+            let window_mode_strs: Vec<&str> = window_modes.iter().map(String::as_str).collect();
 
-        let c = ctx.config();
-        let old_window_mode = if c.gfx_fullscreen != 0 {
-            if c.gfx_fullscreen == 1 {
-                4
-            } else if c.gfx_fullscreen == 2 {
-                3
+            let c = ctx.config();
+            let old_window_mode = if c.gfx_fullscreen != 0 {
+                if c.gfx_fullscreen == 1 {
+                    4
+                } else if c.gfx_fullscreen == 2 {
+                    3
+                } else {
+                    2
+                }
+            } else if c.gfx_borderless != 0 {
+                1
             } else {
-                2
-            }
-        } else if c.gfx_borderless != 0 {
-            1
-        } else {
-            0
-        };
-
-        let new_window_mode = ui.do_drop_down(
-            &window_mode_drop_down,
-            old_window_mode,
-            &window_mode_strs,
-            &mut st.window_mode_drop_down,
-        );
-        if old_window_mode != new_window_mode {
-            let (fullscreen, borderless) = match new_window_mode {
-                0 => (0, false),
-                1 => (0, true),
-                2 => (3, false),
-                3 => (2, false),
-                _ => (1, false),
+                0
             };
-            push_gfx_config(ctx, &mut ui.gfx.config);
-            ui.gfx.set_window_params(fullscreen, borderless);
-            let g = ui.gfx.config.clone();
-            pull_gfx_config(ctx, &g);
+
+            let new_window_mode = ui.do_drop_down(
+                &window_mode_drop_down,
+                old_window_mode,
+                &window_mode_strs,
+                &mut st.window_mode_drop_down,
+            );
+            if old_window_mode != new_window_mode {
+                let (fullscreen, borderless) = match new_window_mode {
+                    0 => (0, false),
+                    1 => (0, true),
+                    2 => (3, false),
+                    3 => (2, false),
+                    _ => (1, false),
+                };
+                push_gfx_config(ctx, &mut ui.gfx.config);
+                ui.gfx.set_window_params(fullscreen, borderless);
+                let g = ui.gfx.config.clone();
+                pull_gfx_config(ctx, &g);
+            }
         }
 
         let num_screens = ui.gfx.num_screens();

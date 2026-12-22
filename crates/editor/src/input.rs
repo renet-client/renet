@@ -36,6 +36,9 @@ impl UiInput for EditorUiInput<'_> {
     fn stop_text_input(&mut self) {
         self.0.stop_text_input();
     }
+    fn ensure_screen_keyboard_shown(&mut self) {
+        self.0.ensure_screen_keyboard_shown();
+    }
     fn composition(&self) -> &str {
         self.0.state().composition()
     }

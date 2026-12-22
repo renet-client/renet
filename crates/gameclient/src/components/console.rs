@@ -1284,7 +1284,7 @@ impl GameConsole {
             if con.mouse_press.y >= con.bounding_box.y
                 && con.mouse_press.y < con.bounding_box.y + con.bounding_box.h
             {
-                // Input()->EnsureScreenKeyboardShown() is a no-op on desktop
+                ui.input.ensure_screen_keyboard_shown();
                 let mut sel: MouseSelection = con.input.mouse_selection();
                 sel.selecting = con.mouse_is_press;
                 sel.press_mouse = con.mouse_press;

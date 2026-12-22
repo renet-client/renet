@@ -954,13 +954,13 @@ impl Component for Spectator {
         }
         text.set_text_color(ColorRgba::new(1.0, 1.0, 1.0, 1.0));
 
-        let cursor = ctx
-            .gs
-            .image_textures
-            .get(renet_protocol::data::IMAGE_CURSOR as usize)
-            .copied()
-            .unwrap_or_default();
-        {
+        if !cfg!(any(target_os = "android", target_os = "ios")) {
+            let cursor = ctx
+                .gs
+                .image_textures
+                .get(renet_protocol::data::IMAGE_CURSOR as usize)
+                .copied()
+                .unwrap_or_default();
             let p = screen_center + self.selector_mouse;
             let rt = ctx.media.render_tools.borrow();
             let rt = rt.as_ref().expect("render tools not initialized");

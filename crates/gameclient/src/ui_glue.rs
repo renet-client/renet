@@ -37,6 +37,9 @@ impl UiInput for EngineUiInput<'_> {
     fn stop_text_input(&mut self) {
         self.0.stop_text_input();
     }
+    fn ensure_screen_keyboard_shown(&mut self) {
+        self.0.ensure_screen_keyboard_shown();
+    }
     fn touch_finger_states(&self) -> Vec<renet_ui::input::TouchFingerState> {
         self.0
             .state()

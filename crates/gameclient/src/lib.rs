@@ -53,11 +53,22 @@ pub use renet_console;
 pub use state::GameState;
 
 #[cfg(target_os = "android")]
+static ANDROID_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub extern "C" fn SDL_main(
     argc: std::os::raw::c_int,
     argv: *mut *mut std::os::raw::c_char,
 ) -> std::os::raw::c_int {
+    // Android may keep librenet.so loaded across activity restarts, leaving globals dirty.
+    if ANDROID_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        renet_sdl::show_error_message_box(
+            "Android Error",
+            "The app was started, but not closed properly, this causes bugs. Please restart or manually close this task.",
+        );
+        std::process::exit(0);
+    }
     let mut args = Vec::new();
     if !argv.is_null() {
         for i in 0..argc.max(0) as usize {
@@ -75,10 +86,7 @@ pub extern "C" fn SDL_main(
     if args.is_empty() {
         args.push("renet".to_owned());
     }
-    let code = runner::run_client(&args);
-    if code == std::process::ExitCode::SUCCESS {
-        0
-    } else {
-        1
-    }
+    let _code = runner::run_client(&args);
+    // Forcefully terminate the process so static state is reset cleanly on next launch.
+    std::process::exit(0);
 }

@@ -68,6 +68,16 @@ pub trait EngineInput {
     fn start_text_input(&mut self) {}
     /// `StopTextInput`.
     fn stop_text_input(&mut self) {}
+    /// `EnsureScreenKeyboardShown`.
+    fn ensure_screen_keyboard_shown(&mut self) {}
+    /// Returns `true` once if the platform requested saving config (e.g. Android minimize).
+    fn take_save_config_request(&mut self) -> bool {
+        false
+    }
+    /// Opens an external `https://` URL via the platform handler (`SDL_OpenURL`).
+    fn open_url(&self, _url: &str) -> bool {
+        false
+    }
     /// `SetCompositionWindowPosition`.
     fn set_composition_window_position(&mut self, _x: f32, _y: f32, _h: f32) {}
     /// `GetCompositionCursor`.
@@ -168,6 +178,8 @@ pub struct InputState {
     drop_file: String,
     /// `m_vTouchFingerStates`.
     touch_finger_states: Vec<TouchFingerState>,
+    same_frame_touch_downs: Vec<TouchFinger>,
+    deferred_touch_ups: Vec<TouchFinger>,
 }
 
 /// `IInput::CTouchFinger`.
@@ -209,6 +221,8 @@ impl InputState {
             composition: String::new(),
             drop_file: String::new(),
             touch_finger_states: Vec::new(),
+            same_frame_touch_downs: Vec::new(),
+            deferred_touch_ups: Vec::new(),
         }
     }
 
@@ -227,6 +241,20 @@ impl InputState {
     /// `HandleTouchDownEvent` (position and delta already converted to the
     /// viewport).
     pub fn touch_down(&mut self, finger: TouchFinger, position: (f32, f32), delta: (f32, f32)) {
+        self.deferred_touch_ups.retain(|&f| f != finger);
+        if !self.same_frame_touch_downs.contains(&finger) {
+            self.same_frame_touch_downs.push(finger);
+        }
+        if let Some(existing) = self
+            .touch_finger_states
+            .iter_mut()
+            .find(|s| s.finger == finger)
+        {
+            existing.position = position;
+            existing.delta.0 += delta.0;
+            existing.delta.1 += delta.1;
+            return;
+        }
         self.touch_finger_states.push(TouchFingerState {
             finger,
             position,
@@ -241,6 +269,12 @@ impl InputState {
 
     /// `HandleTouchUpEvent`.
     pub fn touch_up(&mut self, finger: TouchFinger) {
+        if self.same_frame_touch_downs.contains(&finger) {
+            if !self.deferred_touch_ups.contains(&finger) {
+                self.deferred_touch_ups.push(finger);
+            }
+            return;
+        }
         if let Some(pos) = self
             .touch_finger_states
             .iter()
@@ -315,6 +349,12 @@ impl InputState {
 
     /// The start of `Update`: the update-time average and the input counter.
     pub fn begin_update(&mut self, now: i64) {
+        if !self.deferred_touch_ups.is_empty() {
+            self.touch_finger_states
+                .retain(|s| !self.deferred_touch_ups.contains(&s.finger));
+            self.deferred_touch_ups.clear();
+        }
+        self.same_frame_touch_downs.clear();
         if self.last_update != 0 {
             let diff = (now - self.last_update) as f32 / time_freq() as f32;
             self.update_time = if self.update_time == 0.0 {
@@ -585,5 +625,26 @@ impl EngineInput for UiStandInInput {
     }
     fn state_mut(&mut self) -> &mut InputState {
         self.inner.state_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InputState, TouchFinger};
+
+    #[test]
+    fn same_frame_touch_tap_persists_until_next_update() {
+        let mut state = InputState::new();
+        let finger = TouchFinger {
+            device_id: 1,
+            finger_id: 42,
+        };
+        state.begin_update(1_000_000);
+        state.touch_down(finger, (0.5, 0.5), (0.0, 0.0));
+        state.touch_up(finger);
+        assert_eq!(state.touch_finger_states().len(), 1);
+
+        state.begin_update(2_000_000);
+        assert!(state.touch_finger_states().is_empty());
     }
 }

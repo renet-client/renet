@@ -11,4 +11,16 @@
 	<string name="server_notification_channel_description">本地 DDNet 服务器控制用通知。</string>
 	<string name="server_error_external_files_inaccessible">启动 DDNet 服务器出错：无法访问外部文件目录。</string>
 	<string name="server_error_exit_code">DDNet 服务器异常退出，错误代码为 \'%1$d\'。</string>
+	<string name="asset_import_picker_error">无法打开文件选择器。</string>
+	<string name="asset_import_storage_error">外部文件目录不可用。</string>
+	<string name="asset_import_read_error">无法读取文件“%1$s”。</string>
+	<string name="asset_import_invalid_png">格式不匹配：“%1$s”不是有效的 PNG 图像。</string>
+	<string name="asset_import_invalid_zip">格式不匹配：“%1$s”不是有效的 ZIP 压缩包。</string>
+	<string name="asset_import_invalid_texture_zip_entry">压缩包“%1$s”包含无效或不支持的图像文件（需要有效的 PNG）。</string>
+	<string name="asset_import_invalid_audio_zip_entry">压缩包“%1$s”包含无效或不支持的音频文件（需要有效的 .wv 或 .opus）。</string>
+	<string name="asset_import_archive_empty">压缩包“%1$s”中没有有效文件。</string>
+	<string name="asset_import_unsupported_audio">“%1$s”的格式不受支持（需要 .zip 音频包）。</string>
+	<string name="asset_import_unsupported_texture">“%1$s”的格式不受支持（需要 .png 或 .zip）。</string>
+	<string name="asset_import_failed">导入失败。</string>
+	<string name="asset_export_failed">导出“%1$s”失败。</string>
 </resources>

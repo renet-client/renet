@@ -98,6 +98,7 @@ pub const SDL_WINDOWEVENT_DISPLAY_CHANGED: u8 = 18;
 
 pub const SDL_ENABLE: c_int = 1;
 pub const SDL_DISABLE: c_int = 0;
+pub const SDL_MESSAGEBOX_ERROR: u32 = 0x0000_0010;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -342,8 +343,17 @@ unsafe extern "C" {
     pub fn SDL_GetScancodeFromKey(key: i32) -> c_int;
     pub fn SDL_StartTextInput();
     pub fn SDL_StopTextInput();
+    pub fn SDL_HasScreenKeyboardSupport() -> c_int;
+    pub fn SDL_IsScreenKeyboardShown(window: *mut SDL_Window) -> c_int;
     pub fn SDL_GetClipboardText() -> *mut c_char;
     pub fn SDL_SetClipboardText(text: *const c_char) -> c_int;
+    pub fn SDL_OpenURL(url: *const c_char) -> c_int;
+    pub fn SDL_ShowSimpleMessageBox(
+        flags: u32,
+        title: *const c_char,
+        message: *const c_char,
+        window: *mut SDL_Window,
+    ) -> c_int;
 }
 
 /// `SDL_GetError()` as a Rust string.

@@ -1,7 +1,5 @@
 # ReNet: DDRaceNetwork client in Rust
 
-> Android build not fully implemented
-
 A 1:1 Rust rewrite of the [DDRaceNetwork](https://github.com/ddnet/ddnet) client, initially ported with Claude Opus 5.5 and manually refined (the build system, Android port, and the differences listed in [docs/diff.md](docs/diff.md) were implemented by hand).
 
 > **Intended audience:** ReNet is **not** meant for end-user gameplay directly. It is a developer-oriented base for building custom DDNet-compatible clients in Rust that developers can distribute to players.

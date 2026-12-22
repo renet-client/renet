@@ -37,16 +37,17 @@ pub fn run_client(raw_args: &[String]) -> std::process::ExitCode {
     #[cfg(target_os = "android")]
     if let Err(err) = renet_sdl::android::init_android() {
         log::error("android", &err);
+        renet_sdl::show_error_message_box("Android Error", &err);
         return std::process::ExitCode::from(255);
     }
 
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     let storage_argv: [&str; 1] = [argv.first().copied().unwrap_or("renet")];
     let Some(storage) = Storage::create(InitializationType::Client, &storage_argv) else {
-        log::error(
-            "client",
-            "Failed to initialize the storage location (see details above)",
-        );
+        let msg = "Failed to initialize the storage location (see details above)";
+        log::error("client", msg);
+        #[cfg(target_os = "android")]
+        renet_sdl::show_error_message_box("Storage Error", msg);
         return std::process::ExitCode::from(255);
     };
     let storage = Arc::new(storage);
@@ -190,6 +191,25 @@ pub fn run_client(raw_args: &[String]) -> std::process::ExitCode {
         ),
     );
     if !headless_flag {
+        renet_sdl::set_hint("SDL_TOUCH_MOUSE_EVENTS", "0");
+        renet_sdl::set_hint("SDL_MOUSE_TOUCH_EVENTS", "0");
+        renet_sdl::set_hint("SDL_IME_SUPPORT_EXTENDED_TEXT", "1");
+        #[cfg(windows)]
+        renet_sdl::set_hint(
+            "SDL_IME_SHOW_UI",
+            if client.config().inp_ime_native_ui != 0 {
+                "1"
+            } else {
+                "0"
+            },
+        );
+        #[cfg(not(windows))]
+        renet_sdl::set_hint("SDL_IME_SHOW_UI", "1");
+        #[cfg(target_os = "android")]
+        renet_sdl::set_hint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        renet_sdl::set_hint("SDL_IOS_ORIENTATIONS", "LandscapeLeft LandscapeRight");
+
         let c = client.config();
         let g = &mut graphics.borrow_mut().config;
         g.gfx_screen = c.gfx_screen;

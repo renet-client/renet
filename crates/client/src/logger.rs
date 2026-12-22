@@ -77,12 +77,46 @@ pub fn log_with_color(level: Level, system: &str, line: &str, color: Option<[u8;
     }
     let text = format!("{timestamp} {} {system}: {line}\n", letter(level));
     if stdout {
-        let mut out = std::io::stdout().lock();
-        let _ = out.write_all(text.as_bytes());
-        let _ = out.flush();
+        #[cfg(target_os = "android")]
+        write_android_log(level, &system, line);
+        #[cfg(not(target_os = "android"))]
+        {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(text.as_bytes());
+            let _ = out.flush();
+        }
     }
     if to_file && let Some(f) = file.as_mut() {
         let _ = f.write_all(text.as_bytes());
+    }
+}
+
+#[cfg(target_os = "android")]
+fn write_android_log(level: Level, system: &str, line: &str) {
+    use std::ffi::CString;
+    use std::os::raw::{c_char, c_int};
+
+    #[link(name = "log")]
+    unsafe extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    let prio: c_int = match level {
+        Level::Error => 6,
+        Level::Warn => 5,
+        Level::Info => 4,
+        Level::Debug => 3,
+        Level::Trace => 2,
+    };
+    let clean = |s: &str| {
+        CString::new(s.replace('\0', ""))
+            .unwrap_or_else(|_| CString::new("").expect("empty CString"))
+    };
+    let tag = clean(&format!("de.shareui.renet/{system}"));
+    let msg = clean(line);
+    // SAFETY: valid NUL-terminated strings for __android_log_write.
+    unsafe {
+        __android_log_write(prio, tag.as_ptr(), msg.as_ptr());
     }
 }
 

@@ -11,4 +11,16 @@
 	<string name="server_notification_channel_description">Notificação para controlar o DDNet-Server local enquanto está em execução.</string>
 	<string name="server_error_external_files_inaccessible">Erro ao iniciar DDNet-Server: não foi possível acessar o diretório de arquivos externos.</string>
 	<string name="server_error_exit_code">DDNet-Server encerrou com código de erro \'%1$d\'.</string>
+	<string name="asset_import_picker_error">Falha ao abrir o seletor de arquivos.</string>
+	<string name="asset_import_storage_error">O diretório de arquivos externos está indisponível.</string>
+	<string name="asset_import_read_error">Falha ao ler o arquivo \'%1$s\'.</string>
+	<string name="asset_import_invalid_png">Formato incompatível: \'%1$s\' não é uma imagem PNG válida.</string>
+	<string name="asset_import_invalid_zip">Formato incompatível: \'%1$s\' não é um arquivo ZIP válido.</string>
+	<string name="asset_import_invalid_texture_zip_entry">O arquivo \'%1$s\' contém imagens inválidas ou incompatíveis (requer PNG válido).</string>
+	<string name="asset_import_invalid_audio_zip_entry">O arquivo \'%1$s\' contém arquivos de áudio inválidos ou incompatíveis (requer .wv ou .opus válido).</string>
+	<string name="asset_import_archive_empty">O arquivo \'%1$s\' não contém arquivos válidos.</string>
+	<string name="asset_import_unsupported_audio">Formato incompatível para \'%1$s\' (esperado pacote de áudio .zip).</string>
+	<string name="asset_import_unsupported_texture">Formato incompatível para \'%1$s\' (esperado .png ou .zip).</string>
+	<string name="asset_import_failed">Falha na importação.</string>
+	<string name="asset_export_failed">Falha ao exportar \'%1$s\'.</string>
 </resources>

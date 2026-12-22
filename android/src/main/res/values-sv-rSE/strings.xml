@@ -11,4 +11,16 @@
 	<string name="server_notification_channel_description">Notifikation för att kontrollera den lokala DDNet-Servern medan den körs.</string>
 	<string name="server_error_external_files_inaccessible">Felmeddelande vid start av DDNet-Servern: kunde inte läsa av externa filer mappen.</string>
 	<string name="server_error_exit_code">DDNet-Servern avslutades med felkoden \'%1$d\'.</string>
+	<string name="asset_import_picker_error">Det gick inte att öppna filväljaren.</string>
+	<string name="asset_import_storage_error">Den externa filkatalogen är inte tillgänglig.</string>
+	<string name="asset_import_read_error">Det gick inte att läsa filen \'%1$s\'.</string>
+	<string name="asset_import_invalid_png">Formatet stöds inte: \'%1$s\' är inte en giltig PNG-bild.</string>
+	<string name="asset_import_invalid_zip">Formatet stöds inte: \'%1$s\' är inte ett giltigt ZIP-arkiv.</string>
+	<string name="asset_import_invalid_texture_zip_entry">Arkivet \'%1$s\' innehåller ogiltiga bildfiler (giltig PNG krävs).</string>
+	<string name="asset_import_invalid_audio_zip_entry">Arkivet \'%1$s\' innehåller ogiltiga ljudfiler (giltig .wv eller .opus krävs).</string>
+	<string name="asset_import_archive_empty">Arkivet \'%1$s\' innehåller inga giltiga filer.</string>
+	<string name="asset_import_unsupported_audio">Formatet stöds inte för \'%1$s\' (.zip-ljudpaket förväntades).</string>
+	<string name="asset_import_unsupported_texture">Formatet stöds inte för \'%1$s\' (.png eller .zip förväntades).</string>
+	<string name="asset_import_failed">Importen misslyckades.</string>
+	<string name="asset_export_failed">Det gick inte att exportera \'%1$s\'.</string>
 </resources>

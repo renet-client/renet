@@ -2048,7 +2048,7 @@ impl Scoreboard {
             self.update_popup_data(ctx);
             ui.render_popup_menus();
 
-            if self.mouse_unlocked {
+            if self.mouse_unlocked && !cfg!(any(target_os = "android", target_os = "ios")) {
                 let cursor = ctx
                     .gs
                     .image_textures

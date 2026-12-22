@@ -6,12 +6,13 @@
 //! request (`dbg_http`, `http_allow_insecure`, `bindaddr`) are passed in as
 //! [`HttpConfig`] (see [`Http::set_config`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::CString;
 use std::fs::File;
 use std::io::Write;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -900,7 +901,12 @@ fn configure(req: &Arc<HttpRequest>, cfg: &HttpConfig) -> Option<Easy2<Transfer>
             easy.forbid_reuse(true)?;
         }
         if cfg!(target_os = "android") {
-            easy.capath("/system/etc/security/cacerts")?;
+            let ca_blob = android_ca_bundle();
+            if !ca_blob.is_empty() {
+                easy.ssl_cainfo_blob(ca_blob)?;
+            } else {
+                easy.capath("/system/etc/security/cacerts")?;
+            }
         }
         let mut headers = req.headers.clone();
         match req.ty {
@@ -1201,4 +1207,95 @@ fn run_loop(shared: &Shared) {
         }
     }
     *lock(&shared.waker) = None;
+}
+
+fn extract_pem_certs(bytes: &[u8], seen: &mut HashSet<Vec<u8>>, out: &mut Vec<u8>) {
+    const BEGIN: &[u8] = b"-----BEGIN CERTIFICATE-----";
+    const END: &[u8] = b"-----END CERTIFICATE-----";
+    let mut pos = 0;
+    while let Some(rel_start) = bytes[pos..].windows(BEGIN.len()).position(|w| w == BEGIN) {
+        let start = pos + rel_start;
+        let search_from = start + BEGIN.len();
+        let Some(rel_end) = bytes[search_from..].windows(END.len()).position(|w| w == END) else {
+            break;
+        };
+        let end = search_from + rel_end + END.len();
+        let block = &bytes[start..end];
+        if seen.insert(block.to_vec()) {
+            out.extend_from_slice(block);
+            out.push(b'\n');
+        }
+        pos = end;
+    }
+}
+
+fn collect_pem_certs_from_dirs(dirs: &[&Path]) -> Vec<u8> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(&path) {
+                extract_pem_certs(&bytes, &mut seen, &mut out);
+            }
+        }
+    }
+    out
+}
+
+fn android_ca_bundle() -> &'static [u8] {
+    static BUNDLE: OnceLock<Vec<u8>> = OnceLock::new();
+    BUNDLE.get_or_init(|| {
+        // openssl-src compiles OpenSSL with no-stdio on Android, so CURLOPT_CAPATH
+        // cannot open cert files; load system PEM roots into memory for CAINFO_BLOB.
+        let dirs = [
+            Path::new("/apex/com.android.conscrypt/cacerts"),
+            Path::new("/system/etc/security/cacerts"),
+        ];
+        let bundle = collect_pem_certs_from_dirs(&dirs);
+        if bundle.is_empty() {
+            log::error!(
+                target: "http",
+                "failed to load any CA certificates from Android system cert directories"
+            );
+        }
+        bundle
+    })
+}
+
+#[cfg(test)]
+mod android_ca_tests {
+    use super::collect_pem_certs_from_dirs;
+
+    #[test]
+    fn collects_and_deduplicates_pem_certs() {
+        let base = std::env::temp_dir().join(format!("renet_ca_test_{}", std::process::id()));
+        let dir1 = base.join("apex");
+        let dir2 = base.join("system");
+        std::fs::create_dir_all(&dir1).unwrap();
+        std::fs::create_dir_all(&dir2).unwrap();
+
+        let cert_a = b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+        let cert_b = b"-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----\n";
+        let mut with_metadata = cert_a.to_vec();
+        with_metadata.extend_from_slice(b"\nCertificate:\n    Subject: CN=Test\n");
+        std::fs::write(dir1.join("11111111.0"), &with_metadata).unwrap();
+        std::fs::write(dir2.join("11111111.0"), cert_a).unwrap();
+        std::fs::write(dir2.join("22222222.0"), cert_b).unwrap();
+
+        let bundle = collect_pem_certs_from_dirs(&[&dir1, &dir2]);
+        let text = std::str::from_utf8(&bundle).unwrap();
+        assert_eq!(text.matches("-----BEGIN CERTIFICATE-----").count(), 2);
+        assert!(text.contains("AAAA"));
+        assert!(text.contains("BBBB"));
+        assert!(!text.contains("Subject: CN=Test"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

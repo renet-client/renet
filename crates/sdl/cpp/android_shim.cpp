@@ -125,4 +125,98 @@ void renet_android_poll_import_status(
 	pEnv->DeleteLocalRef(ActivityClass);
 }
 
+void renet_android_display_size(int *p_width, int *p_height)
+{
+	int Width = 0;
+	int Height = 0;
+	JNIEnv *pEnv = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject Activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if(pEnv && Activity)
+	{
+		jclass ActivityClass = pEnv->GetObjectClass(Activity);
+		jmethodID MidW = pEnv->GetMethodID(ActivityClass, "getDisplayWidth", "()I");
+		jmethodID MidH = pEnv->GetMethodID(ActivityClass, "getDisplayHeight", "()I");
+		if(MidW && MidH)
+		{
+			Width = pEnv->CallIntMethod(Activity, MidW);
+			Height = pEnv->CallIntMethod(Activity, MidH);
+		}
+		pEnv->DeleteLocalRef(ActivityClass);
+		pEnv->DeleteLocalRef(Activity);
+	}
+	if(p_width)
+		*p_width = Width;
+	if(p_height)
+		*p_height = Height;
+}
+
+int renet_android_supported_refresh_rates(int *p_out, int cap)
+{
+	if(!p_out || cap <= 0)
+		return 0;
+	int Count = 0;
+	JNIEnv *pEnv = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject Activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if(pEnv && Activity)
+	{
+		jclass ActivityClass = pEnv->GetObjectClass(Activity);
+		jmethodID MidRates = pEnv->GetMethodID(ActivityClass, "getSupportedRefreshRates", "()[I");
+		if(MidRates)
+		{
+			jintArray Arr = static_cast<jintArray>(pEnv->CallObjectMethod(Activity, MidRates));
+			if(Arr)
+			{
+				const jsize Len = pEnv->GetArrayLength(Arr);
+				Count = std::min(static_cast<int>(Len), cap);
+				if(Count > 0)
+				{
+					pEnv->GetIntArrayRegion(Arr, 0, Count, reinterpret_cast<jint *>(p_out));
+				}
+				pEnv->DeleteLocalRef(Arr);
+			}
+		}
+		pEnv->DeleteLocalRef(ActivityClass);
+		pEnv->DeleteLocalRef(Activity);
+	}
+	return Count;
+}
+
+int renet_android_current_refresh_rate()
+{
+	int Rate = 0;
+	JNIEnv *pEnv = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject Activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if(pEnv && Activity)
+	{
+		jclass ActivityClass = pEnv->GetObjectClass(Activity);
+		jmethodID MidRate = pEnv->GetMethodID(ActivityClass, "getCurrentRefreshRate", "()I");
+		if(MidRate)
+		{
+			Rate = pEnv->CallIntMethod(Activity, MidRate);
+		}
+		pEnv->DeleteLocalRef(ActivityClass);
+		pEnv->DeleteLocalRef(Activity);
+	}
+	return Rate;
+}
+
+bool renet_android_apply_display_mode(int width, int height, int refresh_rate)
+{
+	bool Ok = false;
+	JNIEnv *pEnv = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject Activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if(pEnv && Activity)
+	{
+		jclass ActivityClass = pEnv->GetObjectClass(Activity);
+		jmethodID MidApply = pEnv->GetMethodID(ActivityClass, "applyDisplayMode", "(III)Z");
+		if(MidApply)
+		{
+			Ok = pEnv->CallBooleanMethod(Activity, MidApply, width, height, refresh_rate);
+		}
+		pEnv->DeleteLocalRef(ActivityClass);
+		pEnv->DeleteLocalRef(Activity);
+	}
+	return Ok;
+}
+
 }

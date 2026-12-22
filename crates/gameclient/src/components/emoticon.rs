@@ -297,15 +297,17 @@ impl Component for Emoticon {
             self.selected_eye_emote = -1;
         }
 
-        let cursor = ctx
-            .gs
-            .image_textures
-            .get(renet_protocol::data::IMAGE_CURSOR as usize)
-            .copied()
-            .unwrap_or_default();
-        let p = screen_center + self.selector_mouse;
-        let rt = ctx.media.render_tools.borrow();
-        let rt = rt.as_ref().expect("render tools not initialized");
-        rt.render_cursor(&mut gfx, cursor, GVec2::new(p.x, p.y), 24.0);
+        if !cfg!(any(target_os = "android", target_os = "ios")) {
+            let cursor = ctx
+                .gs
+                .image_textures
+                .get(renet_protocol::data::IMAGE_CURSOR as usize)
+                .copied()
+                .unwrap_or_default();
+            let p = screen_center + self.selector_mouse;
+            let rt = ctx.media.render_tools.borrow();
+            let rt = rt.as_ref().expect("render tools not initialized");
+            rt.render_cursor(&mut gfx, cursor, GVec2::new(p.x, p.y), 24.0);
+        }
     }
 }

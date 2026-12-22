@@ -736,7 +736,6 @@ impl Menus {
         st: &mut AssetsState,
     ) {
         let (mut tab_bar, main_view) = main_view.h_split_top(20.0);
-        let tab_width = tab_bar.w / NUMBER_OF_ASSETS_TABS as f32;
         let tab_names = [
             localize("Entities"),
             localize("Game"),
@@ -748,13 +747,21 @@ impl Menus {
             localize("Cursors"),
             localize("Arrows"),
         ];
+        let mut visible_tabs: Vec<usize> = (ASSETS_TAB_ENTITIES..NUMBER_OF_ASSETS_TABS).collect();
+        if cfg!(target_os = "android") {
+            visible_tabs.retain(|&tab| tab != ASSETS_TAB_CURSORS);
+            if st.cur_custom_tab == ASSETS_TAB_CURSORS {
+                st.cur_custom_tab = ASSETS_TAB_ENTITIES;
+            }
+        }
+        let tab_width = tab_bar.w / visible_tabs.len() as f32;
 
-        for tab in ASSETS_TAB_ENTITIES..NUMBER_OF_ASSETS_TABS {
+        for (idx, &tab) in visible_tabs.iter().enumerate() {
             let (button, rest) = tab_bar.v_split_left(tab_width);
             tab_bar = rest;
-            let corners = if tab == ASSETS_TAB_ENTITIES {
+            let corners = if idx == 0 {
                 Corners::L
-            } else if tab == NUMBER_OF_ASSETS_TABS - 1 {
+            } else if idx + 1 == visible_tabs.len() {
                 Corners::R
             } else {
                 Corners::NONE

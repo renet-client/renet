@@ -10,4 +10,16 @@
 	<string name="server_notification_channel_description">Notification to control the local DDNet-Server while it\'s running.</string>
 	<string name="server_error_external_files_inaccessible">Error starting DDNet-Server: could not access external files directory.</string>
 	<string name="server_error_exit_code">DDNet-Server stopped with error code \'%1$d\'.</string>
+	<string name="asset_import_picker_error">Failed to open file picker.</string>
+	<string name="asset_import_storage_error">External files directory is unavailable.</string>
+	<string name="asset_import_read_error">Failed to read file \'%1$s\'.</string>
+	<string name="asset_import_invalid_png">Unsupported format: \'%1$s\' is not a valid PNG image.</string>
+	<string name="asset_import_invalid_zip">Unsupported format: \'%1$s\' is not a valid ZIP archive.</string>
+	<string name="asset_import_invalid_texture_zip_entry">Archive \'%1$s\' contains invalid or unsupported image files (valid PNG required).</string>
+	<string name="asset_import_invalid_audio_zip_entry">Archive \'%1$s\' contains invalid or unsupported audio files (valid .wv or .opus required).</string>
+	<string name="asset_import_archive_empty">Archive \'%1$s\' contains no valid files.</string>
+	<string name="asset_import_unsupported_audio">Unsupported format for \'%1$s\' (expected a .zip audio pack).</string>
+	<string name="asset_import_unsupported_texture">Unsupported format for \'%1$s\' (expected .png or .zip).</string>
+	<string name="asset_import_failed">Import failed.</string>
+	<string name="asset_export_failed">Failed to export \'%1$s\'.</string>
 </resources>

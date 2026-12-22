@@ -24,6 +24,10 @@ unsafe extern "C" {
         p_error: *mut c_char,
         error_cap: i32,
     );
+    fn renet_android_display_size(p_width: *mut i32, p_height: *mut i32);
+    fn renet_android_supported_refresh_rates(p_out: *mut i32, cap: i32) -> i32;
+    fn renet_android_current_refresh_rate() -> i32;
+    fn renet_android_apply_display_mode(width: i32, height: i32, refresh_rate: i32) -> bool;
 }
 
 /// Initializes Android external storage and unpacks APK assets into `data/`.
@@ -127,4 +131,38 @@ pub fn poll_import_status() -> ImportStatus {
         label: from_buf(&label_buf),
         error: from_buf(&error_buf),
     }
+}
+
+/// Returns the native landscape display size `(width, height)` in pixels.
+pub fn display_size() -> (i32, i32) {
+    let (mut w, mut h) = (0i32, 0i32);
+    // SAFETY: valid pointers written by JNI shim on main thread.
+    unsafe { renet_android_display_size(&mut w, &mut h) };
+    (w, h)
+}
+
+/// Returns unique hardware refresh rates supported by the active Android display, descending.
+pub fn supported_refresh_rates() -> Vec<i32> {
+    let mut buf = [0i32; 32];
+    // SAFETY: writes at most `buf.len()` i32 elements.
+    let count = unsafe { renet_android_supported_refresh_rates(buf.as_mut_ptr(), buf.len() as i32) };
+    let n = (count.max(0) as usize).min(buf.len());
+    let mut rates: Vec<i32> = buf[..n].iter().copied().filter(|&hz| hz > 0).collect();
+    if rates.is_empty() {
+        rates.push(60);
+    }
+    rates
+}
+
+/// Returns the active or requested Android display refresh rate in Hz.
+pub fn current_refresh_rate() -> i32 {
+    // SAFETY: pure JNI query.
+    let hz = unsafe { renet_android_current_refresh_rate() };
+    if hz > 0 { hz } else { 60 }
+}
+
+/// Applies Android surface backing resolution and desired hardware refresh rate.
+pub fn apply_display_mode(width: i32, height: i32, refresh_rate: i32) -> bool {
+    // SAFETY: JNI call to `ClientActivity.applyDisplayMode`.
+    unsafe { renet_android_apply_display_mode(width, height, refresh_rate) }
 }

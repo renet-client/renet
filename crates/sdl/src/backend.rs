@@ -39,7 +39,10 @@ pub struct SdlWindow {
     context: SDL_GLContext,
     is_vulkan: bool,
     desktop: (i32, i32),
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     fullscreen_cfg: i32,
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    android_mode: Option<(i32, i32, i32)>,
 }
 
 impl SdlWindow {
@@ -64,6 +67,7 @@ impl Drop for SdlWindow {
     }
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn display_to_video_mode(mode: &SDL_DisplayMode, hidpi: f32, refresh: i32) -> VideoMode {
     VideoMode {
         canvas_width: (mode.w as f32 * hidpi) as i32,
@@ -74,7 +78,163 @@ fn display_to_video_mode(mode: &SDL_DisplayMode, hidpi: f32, refresh: i32) -> Vi
     }
 }
 
+fn round_even(v: i32) -> i32 {
+    v.max(2) & !1
+}
+
+/// Builds deduplicated landscape video modes for mobile displays combining
+/// native percentage scales and standard 16:9 / 16:10 / 4:3 resolutions across
+/// supported hardware refresh rates (prioritizing highest resolution and Hz).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn build_android_video_modes(
+    native_w: i32,
+    native_h: i32,
+    refresh_rates: &[i32],
+    max_modes: usize,
+    hidpi: f32,
+) -> Vec<VideoMode> {
+    if max_modes == 0 || native_w <= 0 || native_h <= 0 {
+        return Vec::new();
+    }
+    let max_w = native_w.max(native_h);
+    let max_h = native_w.min(native_h);
+
+    let mut rates: Vec<i32> = refresh_rates.iter().copied().filter(|&hz| hz > 0).collect();
+    if rates.is_empty() {
+        rates.push(60);
+    }
+    rates.sort_unstable_by(|a, b| b.cmp(a));
+    rates.dedup();
+
+    let mut candidates: Vec<(i32, i32)> = Vec::new();
+    candidates.push((max_w, max_h));
+
+    for pct in [90, 85, 80, 75, 67, 50] {
+        let w = round_even(max_w * pct / 100);
+        let h = round_even(max_h * pct / 100);
+        if w >= 480 && h >= 360 {
+            candidates.push((w, h));
+        }
+    }
+
+    for pct in [100, 75] {
+        let h = if pct == 100 {
+            max_h
+        } else {
+            round_even(max_h * pct / 100)
+        };
+        if h < 360 {
+            continue;
+        }
+        for (num, den) in [(16, 9), (16, 10), (4, 3)] {
+            let w = round_even(h * num / den);
+            if w <= max_w && h <= max_h && w >= 480 {
+                candidates.push((w, h));
+            }
+        }
+    }
+
+    const STANDARD_PRESETS: [(i32, i32); 17] = [
+        (1920, 1200),
+        (1920, 1080),
+        (1680, 1050),
+        (1600, 1200),
+        (1600, 900),
+        (1440, 1080),
+        (1440, 900),
+        (1280, 1024),
+        (1280, 960),
+        (1280, 800),
+        (1280, 720),
+        (1152, 864),
+        (1024, 768),
+        (960, 720),
+        (960, 540),
+        (800, 600),
+        (640, 480),
+    ];
+    for (w, h) in STANDARD_PRESETS {
+        if w <= max_w && h <= max_h {
+            candidates.push((w, h));
+        }
+    }
+
+    candidates.sort_unstable_by(|a, b| {
+        let area_a = a.0 as i64 * a.1 as i64;
+        let area_b = b.0 as i64 * b.1 as i64;
+        area_b
+            .cmp(&area_a)
+            .then_with(|| b.0.cmp(&a.0))
+            .then_with(|| b.1.cmp(&a.1))
+    });
+    candidates.dedup();
+
+    // Keep complete refresh-rate groups for every resolution entry that fits.
+    let res_limit = (max_modes / rates.len()).max(1);
+    let mut out = Vec::with_capacity((candidates.len() * rates.len()).min(max_modes));
+    for (w, h) in candidates.into_iter().take(res_limit) {
+        let cw = (w as f32 * hidpi).round().max(1.0) as i32;
+        let ch = (h as f32 * hidpi).round().max(1.0) as i32;
+        for &hz in &rates {
+            if out.len() >= max_modes {
+                return out;
+            }
+            out.push(VideoMode {
+                canvas_width: cw,
+                canvas_height: ch,
+                window_width: w,
+                window_height: h,
+                refresh_rate: hz,
+            });
+        }
+    }
+    out
+}
+
+/// Resolves startup `(width, height, refresh_rate)` on Android, defaulting
+/// unset values to native display bounds and the highest supported hardware rate.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn resolve_android_startup_mode(
+    native_w: i32,
+    native_h: i32,
+    refresh_rates: &[i32],
+    req_w: i32,
+    req_h: i32,
+    req_hz: i32,
+) -> (i32, i32, i32) {
+    let max_w = native_w.max(native_h).max(1);
+    let max_h = native_w.min(native_h).max(1);
+    let mut rates: Vec<i32> = refresh_rates.iter().copied().filter(|&hz| hz > 0).collect();
+    if rates.is_empty() {
+        rates.push(60);
+    }
+    rates.sort_unstable_by(|a, b| b.cmp(a));
+    rates.dedup();
+    let max_hz = rates[0];
+
+    let valid_size = req_w >= 480 && req_h >= 360 && req_w <= max_w && req_h <= max_h;
+    let (w, h) = if valid_size {
+        (round_even(req_w), round_even(req_h))
+    } else {
+        (max_w, max_h)
+    };
+
+    let hz = if req_hz <= 0 {
+        max_hz
+    } else if rates.contains(&req_hz) {
+        req_hz
+    } else {
+        rates
+            .iter()
+            .copied()
+            .min_by_key(|&r| ((r - req_hz).abs(), -r))
+            .unwrap_or(max_hz)
+    };
+    (w, h, hz)
+}
+
 /// `GetVideoModes`.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn video_modes_impl(
     window: *mut SDL_Window,
     fullscreen_cfg: i32,
@@ -185,6 +345,19 @@ impl Window for SdlWindow {
         max_h: i32,
         screen: i32,
     ) -> Vec<VideoMode> {
+        #[cfg(target_os = "android")]
+        {
+            let _ = (max_w, max_h, screen);
+            let rates = crate::android::supported_refresh_rates();
+            return build_android_video_modes(
+                self.desktop.0,
+                self.desktop.1,
+                &rates,
+                max,
+                hidpi,
+            );
+        }
+        #[cfg(not(target_os = "android"))]
         video_modes_impl(
             self.window,
             self.fullscreen_cfg,
@@ -202,24 +375,50 @@ impl Window for SdlWindow {
         _max_h: i32,
         screen: i32,
     ) -> VideoMode {
-        let mut dp = SDL_DisplayMode::default();
-        // SAFETY: plain SDL queries on a live window.
-        unsafe {
-            if (SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN_DESKTOP)
-                == SDL_WINDOW_FULLSCREEN
-            {
-                if SDL_GetCurrentDisplayMode(screen, &mut dp) != 0 {
-                    log::error!(target: "gfx", "Unable to get current display mode of screen {screen}: {}", error());
-                }
-            } else if SDL_GetDesktopDisplayMode(screen, &mut dp) < 0 {
-                log::error!(target: "gfx", "Unable to get desktop display mode of screen {screen}: {}", error());
-            } else {
-                let (w, h) = self.drawable_size();
-                dp.w = (w as f32 / hidpi) as i32;
-                dp.h = (h as f32 / hidpi) as i32;
+        #[cfg(target_os = "android")]
+        {
+            let _ = screen;
+            let (mut dw, mut dh) = self.drawable_size();
+            if dw <= 0 || dh <= 0 {
+                let fallback = self.android_mode.map_or(self.desktop, |m| (m.0, m.1));
+                dw = fallback.0;
+                dh = fallback.1;
             }
+            let hz = self
+                .android_mode
+                .map(|m| m.2)
+                .filter(|&r| r > 0)
+                .unwrap_or_else(crate::android::current_refresh_rate);
+            let safe_hidpi = hidpi.max(0.01);
+            return VideoMode {
+                canvas_width: dw,
+                canvas_height: dh,
+                window_width: (dw as f32 / safe_hidpi).round() as i32,
+                window_height: (dh as f32 / safe_hidpi).round() as i32,
+                refresh_rate: hz,
+            };
         }
-        display_to_video_mode(&dp, hidpi, dp.refresh_rate)
+        #[cfg(not(target_os = "android"))]
+        {
+            let mut dp = SDL_DisplayMode::default();
+            // SAFETY: plain SDL queries on a live window.
+            unsafe {
+                if (SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN_DESKTOP)
+                    == SDL_WINDOW_FULLSCREEN
+                {
+                    if SDL_GetCurrentDisplayMode(screen, &mut dp) != 0 {
+                        log::error!(target: "gfx", "Unable to get current display mode of screen {screen}: {}", error());
+                    }
+                } else if SDL_GetDesktopDisplayMode(screen, &mut dp) < 0 {
+                    log::error!(target: "gfx", "Unable to get desktop display mode of screen {screen}: {}", error());
+                } else {
+                    let (w, h) = self.drawable_size();
+                    dp.w = (w as f32 / hidpi) as i32;
+                    dp.h = (h as f32 / hidpi) as i32;
+                }
+            }
+            display_to_video_mode(&dp, hidpi, dp.refresh_rate)
+        }
     }
     fn num_screens(&self) -> i32 {
         // SAFETY: plain SDL query.
@@ -241,8 +440,15 @@ impl Window for SdlWindow {
         unsafe { SDL_MinimizeWindow(self.window) }
     }
     fn set_window_params(&mut self, fullscreen_mode: i32, is_borderless: bool) {
-        // SAFETY: live window.
-        unsafe {
+        #[cfg(target_os = "android")]
+        {
+            let _ = (fullscreen_mode, is_borderless);
+            return;
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            // SAFETY: live window.
+            unsafe {
             if fullscreen_mode > 0 {
                 let desktop_fs =
                     fullscreen_mode == 2 || (cfg!(not(windows)) && fullscreen_mode == 3);
@@ -279,6 +485,7 @@ impl Window for SdlWindow {
                 SDL_SetWindowBordered(self.window, (!is_borderless) as c_int);
                 SDL_SetWindowResizable(self.window, 1);
             }
+        }
         }
     }
     fn set_window_screen(
@@ -335,33 +542,52 @@ impl Window for SdlWindow {
         unsafe { SDL_SetWindowGrab(self.window, grab as c_int) }
     }
     fn resize_window(&mut self, w: i32, h: i32, refresh_rate: i32) -> bool {
-        // SAFETY: plain SDL calls on a live window.
-        unsafe {
-            let flags = SDL_GetWindowFlags(self.window);
-            if (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP {
-                return false;
-            }
-            if flags & SDL_WINDOW_FULLSCREEN != 0 {
-                let set = SDL_DisplayMode {
-                    format: 0,
-                    w,
-                    h,
-                    refresh_rate,
-                    driverdata: ptr::null_mut(),
-                };
-                let mut closest = SDL_DisplayMode::default();
-                SDL_SetWindowDisplayMode(
-                    self.window,
-                    SDL_GetClosestDisplayMode(0, &set, &mut closest),
-                );
-                return true;
-            }
-            SDL_SetWindowSize(self.window, w, h);
-            if SDL_GetWindowFlags(self.window) & SDL_WINDOW_MAXIMIZED != 0 {
-                SDL_RestoreWindow(self.window);
-            }
+        #[cfg(target_os = "android")]
+        {
+            let target_w = round_even(w.max(480));
+            let target_h = round_even(h.max(360));
+            let hz = if refresh_rate > 0 {
+                refresh_rate
+            } else {
+                self.android_mode
+                    .map(|m| m.2)
+                    .filter(|&r| r > 0)
+                    .unwrap_or_else(crate::android::current_refresh_rate)
+            };
+            crate::android::apply_display_mode(target_w, target_h, hz);
+            self.android_mode = Some((target_w, target_h, hz));
+            return true;
         }
-        false
+        #[cfg(not(target_os = "android"))]
+        {
+            // SAFETY: plain SDL calls on a live window.
+            unsafe {
+                let flags = SDL_GetWindowFlags(self.window);
+                if (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP {
+                    return false;
+                }
+                if flags & SDL_WINDOW_FULLSCREEN != 0 {
+                    let set = SDL_DisplayMode {
+                        format: 0,
+                        w,
+                        h,
+                        refresh_rate,
+                        driverdata: ptr::null_mut(),
+                    };
+                    let mut closest = SDL_DisplayMode::default();
+                    SDL_SetWindowDisplayMode(
+                        self.window,
+                        SDL_GetClosestDisplayMode(0, &set, &mut closest),
+                    );
+                    return true;
+                }
+                SDL_SetWindowSize(self.window, w, h);
+                if SDL_GetWindowFlags(self.window) & SDL_WINDOW_MAXIMIZED != 0 {
+                    SDL_RestoreWindow(self.window);
+                }
+            }
+            false
+        }
     }
     fn notify_window(&mut self) {
         // SAFETY: live window. SDL_FLASH_UNTIL_FOCUSED = 2.
@@ -486,28 +712,76 @@ impl SdlBackend {
                 log::error!(target: "gfx", "Unable to get desktop display mode of screen {}: {}", init.screen, error());
                 return Err(error_code::SDL_SCREEN_RESOLUTION_REQUEST_FAILED);
             }
-            let desktop_changed = init.desktop_width == 0
-                || init.desktop_height == 0
-                || init.desktop_width != dm.w
-                || init.desktop_height != dm.h;
-            init.desktop_width = dm.w;
-            init.desktop_height = dm.h;
+            #[cfg(target_os = "android")]
+            let android_mode = {
+                let (mut aw, mut ah) = crate::android::display_size();
+                if aw <= 0 || ah <= 0 {
+                    aw = dm.w.max(dm.h);
+                    ah = dm.w.min(dm.h);
+                }
+                let rates = crate::android::supported_refresh_rates();
+                init.desktop_width = aw;
+                init.desktop_height = ah;
+                let (target_w, target_h, target_hz) = resolve_android_startup_mode(
+                    aw,
+                    ah,
+                    &rates,
+                    init.width,
+                    init.height,
+                    init.refresh_rate,
+                );
+                init.width = target_w;
+                init.height = target_h;
+                init.refresh_rate = target_hz;
+                crate::android::apply_display_mode(target_w, target_h, target_hz);
+                Some((target_w, target_h, target_hz))
+            };
+            #[cfg(not(target_os = "android"))]
+            let android_mode: Option<(i32, i32, i32)> = {
+                let desktop_changed = init.desktop_width == 0
+                    || init.desktop_height == 0
+                    || init.desktop_width != dm.w
+                    || init.desktop_height != dm.h;
+                init.desktop_width = dm.w;
+                init.desktop_height = dm.h;
 
-            let modes = video_modes_impl(
-                ptr::null_mut(),
-                self.config.gfx_fullscreen,
-                256,
-                1.0,
-                dm.w,
-                dm.h,
-                init.screen,
-            );
-            let found = modes.iter().position(|m| {
-                init.width == m.window_width
-                    && init.height == m.window_height
-                    && (init.refresh_rate == m.refresh_rate || init.refresh_rate == 0)
-            });
-            let supported = found.is_some();
+                let modes = video_modes_impl(
+                    ptr::null_mut(),
+                    self.config.gfx_fullscreen,
+                    256,
+                    1.0,
+                    dm.w,
+                    dm.h,
+                    init.screen,
+                );
+                let found = modes.iter().position(|m| {
+                    init.width == m.window_width
+                        && init.height == m.window_height
+                        && (init.refresh_rate == m.refresh_rate || init.refresh_rate == 0)
+                });
+                let supported = found.is_some();
+
+                let check_fullscreen =
+                    (init.flags & init_flag::FULLSCREEN) != 0 || self.config.gfx_fullscreen == 3;
+                if (check_fullscreen && !supported)
+                    || init.width == 0
+                    || init.height == 0
+                    || (desktop_changed
+                        && (!supported || !check_fullscreen)
+                        && (init.width > init.desktop_width || init.height > init.desktop_height))
+                {
+                    init.width = init.desktop_width;
+                    init.height = init.desktop_height;
+                    init.refresh_rate = dm.refresh_rate;
+                }
+                if init.refresh_rate == 0 {
+                    init.refresh_rate = match found {
+                        Some(i) => modes[i].refresh_rate,
+                        None => dm.refresh_rate,
+                    };
+                }
+                None
+            };
 
             let mut flags = SDL_WINDOW_INPUT_GRABBED
                 | SDL_WINDOW_INPUT_FOCUS
@@ -528,25 +802,6 @@ impl SdlBackend {
                 flags |= SDL_WINDOW_FULLSCREEN;
             } else if init.flags & init_flag::DESKTOP_FULLSCREEN != 0 {
                 flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-            }
-            let is_fullscreen =
-                flags & SDL_WINDOW_FULLSCREEN != 0 || self.config.gfx_fullscreen == 3;
-            if (is_fullscreen && !supported)
-                || init.width == 0
-                || init.height == 0
-                || (desktop_changed
-                    && (!supported || !is_fullscreen)
-                    && (init.width > init.desktop_width || init.height > init.desktop_height))
-            {
-                init.width = init.desktop_width;
-                init.height = init.desktop_height;
-                init.refresh_rate = dm.refresh_rate;
-            }
-            if init.refresh_rate == 0 {
-                init.refresh_rate = match found {
-                    Some(i) => modes[i].refresh_rate,
-                    None => dm.refresh_rate,
-                };
             }
 
             if !is_vulkan {
@@ -585,6 +840,7 @@ impl SdlBackend {
                 is_vulkan,
                 desktop: (init.desktop_width, init.desktop_height),
                 fullscreen_cfg: self.config.gfx_fullscreen,
+                android_mode,
             })
         }
     }
@@ -747,15 +1003,29 @@ impl Backend for SdlBackend {
     ) -> Vec<VideoMode> {
         match &mut self.active {
             Some(a) => a.window_mut().video_modes(max, hidpi, w, h, screen),
-            None => video_modes_impl(
-                ptr::null_mut(),
-                self.config.gfx_fullscreen,
-                max,
-                hidpi,
-                w,
-                h,
-                screen,
-            ),
+            None => {
+                #[cfg(target_os = "android")]
+                {
+                    let _ = screen;
+                    let (aw, ah) = if w > 0 && h > 0 {
+                        (w, h)
+                    } else {
+                        crate::android::display_size()
+                    };
+                    let rates = crate::android::supported_refresh_rates();
+                    return build_android_video_modes(aw, ah, &rates, max, hidpi);
+                }
+                #[cfg(not(target_os = "android"))]
+                video_modes_impl(
+                    ptr::null_mut(),
+                    self.config.gfx_fullscreen,
+                    max,
+                    hidpi,
+                    w,
+                    h,
+                    screen,
+                )
+            }
         }
     }
     fn current_video_mode(&mut self, hidpi: f32, w: i32, h: i32, screen: i32) -> VideoMode {
@@ -832,7 +1102,9 @@ impl Backend for SdlBackend {
         }
     }
     fn is_screen_keyboard_shown(&mut self) -> bool {
-        false
+        let w = WINDOW.load(Ordering::Relaxed);
+        // SAFETY: `w` is null or a live SDL_Window created on this thread.
+        !w.is_null() && unsafe { SDL_IsScreenKeyboardShown(w) != 0 }
     }
     fn window_destroy_ntf(&mut self, id: u32) {
         match &mut self.active {
@@ -940,5 +1212,43 @@ impl Backend for SdlBackend {
             Some(ActiveBackend::Vulkan { vk, .. }) => vk.take_warnings(),
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_modes_include_scales_standard_aspects_and_high_hz_first() {
+        let modes = build_android_video_modes(2400, 1080, &[60, 120, 90], 256, 1.0);
+        assert_eq!(modes[0].window_width, 2400);
+        assert_eq!(modes[0].window_height, 1080);
+        assert_eq!(modes[0].refresh_rate, 120);
+        assert_eq!(modes[1].refresh_rate, 90);
+        assert_eq!(modes[2].refresh_rate, 60);
+
+        // Percentage scale (75% of 2400x1080) and standard 4:3 / 16:9 presets present.
+        assert!(modes.iter().any(|m| m.window_width == 1800 && m.window_height == 810));
+        assert!(modes.iter().any(|m| m.window_width == 1440 && m.window_height == 1080));
+        assert!(modes.iter().any(|m| m.window_width == 1920 && m.window_height == 1080));
+        assert!(modes.iter().any(|m| m.window_width == 1280 && m.window_height == 960));
+        assert!(modes.iter().any(|m| m.window_width == 1024 && m.window_height == 768));
+    }
+
+    #[test]
+    fn android_startup_mode_prioritizes_highest_refresh_rate() {
+        assert_eq!(
+            resolve_android_startup_mode(2400, 1080, &[60, 144, 120], 0, 0, 0),
+            (2400, 1080, 144)
+        );
+        assert_eq!(
+            resolve_android_startup_mode(2400, 1080, &[60, 120], 1440, 1080, 90),
+            (1440, 1080, 120)
+        );
+        assert_eq!(
+            resolve_android_startup_mode(2400, 1080, &[60, 120], 1280, 960, 60),
+            (1280, 960, 60)
+        );
     }
 }

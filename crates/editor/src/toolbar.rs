@@ -2231,7 +2231,7 @@ impl Editor {
 
     /// `RenderMousePointer`.
     fn render_mouse_pointer(&mut self, ui: &mut UiCtx<'_>) {
-        if !self.show_mouse_pointer {
+        if !self.show_mouse_pointer || cfg!(any(target_os = "android", target_os = "ios")) {
             return;
         }
 

@@ -876,6 +876,13 @@ impl Client {
             );
             return false;
         }
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            let ok = self.input.open_url(link);
+            if !ok {
+                log::error("client", &format!("Failed to open link '{link}'"));
+            }
+            return ok;
+        }
         let opener = if cfg!(target_os = "macos") {
             "open"
         } else {
@@ -891,6 +898,10 @@ impl Client {
     /// `ViewFile(pFilename)`: opens a local file or directory through a
     /// `file://` link.
     pub fn view_file(&self, filename: &str) -> bool {
+        if cfg!(target_os = "android") {
+            log::warn("client", &format!("Opening local files is not supported on Android: '{filename}'"));
+            return false;
+        }
         // Create a file link so the path can contain forward and
         // backward slashes. But the file link must be absolute.
         let working_dir = if std::path::Path::new(filename).is_relative() {
@@ -928,6 +939,7 @@ impl Client {
     /// `Run()`: initialises networking, HTTP, graphics, sound, input and the
     /// game client, then runs the main loop until quit or restart.
     pub fn run(&mut self, gc: &mut dyn GameClient) {
+        request_precise_wakeups();
         self.local_start_time = time_get();
         self.global_start_time = self.local_start_time;
         self.snapshot_parts = [0; 2];
@@ -1106,6 +1118,11 @@ impl Client {
                     break;
                 }
                 self.set_state(gc, ClientState::Quitting); // SDL_QUIT
+            }
+            if self.input.take_save_config_request() {
+                self.config_manager
+                    .borrow()
+                    .save(&self.console, &*self.storage, std::process::id());
             }
 
             if let Some(file) = self.input.take_drop_file() {
@@ -1342,5 +1359,19 @@ impl Client {
         self.graphics.shutdown();
         self.sound.shutdown();
         self.input.shutdown();
+    }
+}
+
+fn request_precise_wakeups() {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        const PR_SET_TIMERSLACK: std::os::raw::c_int = 29;
+        unsafe extern "C" {
+            fn prctl(option: std::os::raw::c_int, ...) -> std::os::raw::c_int;
+        }
+        // SAFETY: PR_SET_TIMERSLACK takes one unsigned long argument (1 ns).
+        unsafe {
+            prctl(PR_SET_TIMERSLACK, 1 as std::os::raw::c_ulong, 0, 0, 0);
+        }
     }
 }

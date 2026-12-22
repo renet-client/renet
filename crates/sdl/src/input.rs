@@ -12,8 +12,9 @@ use renet_client::input::{
     joystick_hat_keys, translate_key_event, translate_mouse_button, translate_mouse_wheel,
 };
 use renet_console::keys::{
-    KEY_JOY_AXIS_0_LEFT, KEY_JOY_HAT0_RIGHT, KEY_JOY_HAT0_UP, KEY_JOYSTICK_BUTTON_0, KEY_UNKNOWN,
-    NUM_JOYSTICK_AXES, NUM_JOYSTICK_BUTTONS, NUM_JOYSTICK_BUTTONS_PER_HAT, NUM_JOYSTICK_HATS,
+    KEY_AC_BACK, KEY_ESCAPE, KEY_JOY_AXIS_0_LEFT, KEY_JOY_HAT0_RIGHT, KEY_JOY_HAT0_UP,
+    KEY_JOYSTICK_BUTTON_0, KEY_UNKNOWN, NUM_JOYSTICK_AXES, NUM_JOYSTICK_BUTTONS,
+    NUM_JOYSTICK_BUTTONS_PER_HAT, NUM_JOYSTICK_HATS,
 };
 use renet_graphics::Graphics;
 
@@ -124,6 +125,7 @@ pub struct SdlInput {
     /// (the `ConchainJoystickGuidChanged` chain).
     active_guid: Option<String>,
     joysticks_initialized: bool,
+    save_config_requested: bool,
 }
 
 impl SdlInput {
@@ -141,6 +143,7 @@ impl SdlInput {
             active_joystick: None,
             active_guid: None,
             joysticks_initialized: false,
+            save_config_requested: false,
         }
     }
 
@@ -538,12 +541,16 @@ impl EngineInput for SdlInput {
                     } else {
                         None
                     };
-                    let key = translate_key_event(
+                    let mut key = translate_key_event(
                         ev.key_mod() as i32,
                         cfg.inp_ignored_modifiers,
                         ev.key_scancode(),
                         translated,
                     );
+                    if cfg!(target_os = "android") && key == KEY_AC_BACK {
+                        // Map the Android back button to Escape for menus and popups.
+                        key = KEY_ESCAPE;
+                    }
                     let flags = if ev.type_() == SDL_KEYDOWN {
                         FLAG_PRESS | if ev.key_repeat() != 0 { FLAG_REPEAT } else { 0 }
                     } else {
@@ -602,10 +609,14 @@ impl EngineInput for SdlInput {
                             self.input_grabbed = true;
                         }
                     }
-                    SDL_WINDOWEVENT_MINIMIZED => self
-                        .graphics
-                        .borrow_mut()
-                        .window_destroy_ntf(ev.window_id()),
+                    SDL_WINDOWEVENT_MINIMIZED => {
+                        if cfg!(target_os = "android") {
+                            self.save_config_requested = true;
+                        }
+                        self.graphics
+                            .borrow_mut()
+                            .window_destroy_ntf(ev.window_id());
+                    }
                     SDL_WINDOWEVENT_MAXIMIZED | SDL_WINDOWEVENT_RESTORED => {
                         self.graphics.borrow_mut().window_create_ntf(ev.window_id())
                     }
@@ -766,6 +777,27 @@ impl EngineInput for SdlInput {
         }
         self.state.set_composition("");
         self.composition_cursor = 0;
+    }
+
+    fn ensure_screen_keyboard_shown(&mut self) {
+        // SAFETY: plain SDL queries/calls.
+        unsafe {
+            if SDL_HasScreenKeyboardSupport() == 0
+                || self.graphics.borrow_mut().is_screen_keyboard_shown()
+            {
+                return;
+            }
+            SDL_StopTextInput();
+            SDL_StartTextInput();
+        }
+    }
+
+    fn take_save_config_request(&mut self) -> bool {
+        std::mem::take(&mut self.save_config_requested)
+    }
+
+    fn open_url(&self, url: &str) -> bool {
+        crate::open_url(url)
     }
 
     fn composition_cursor(&self) -> i32 {
