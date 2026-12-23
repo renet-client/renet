@@ -71,12 +71,14 @@ fn main() {
         cfg.define("PREFER_BUNDLED_LIBS", "ON");
     }
     if target_os == "windows" && cfg!(unix) && target_env == "gnu" {
+        let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        clear_stale_windows_gnu_cache(&out_dir.join("build"), &src);
         cfg.define("CMAKE_SYSTEM_NAME", "Windows")
             .define("CMAKE_SYSTEM_PROCESSOR", "x86_64")
             .define("CMAKE_C_COMPILER", "x86_64-w64-mingw32-gcc")
             .define("CMAKE_CXX_COMPILER", "x86_64-w64-mingw32-g++")
             .define("CMAKE_RC_COMPILER", "x86_64-w64-mingw32-windres")
-            .define("CMAKE_FIND_ROOT_PATH", "/usr/x86_64-w64-mingw32")
+            .define("CMAKE_FIND_ROOT_PATH", "")
             .define("CMAKE_FIND_ROOT_PATH_MODE_PROGRAM", "NEVER")
             .define("CMAKE_FIND_ROOT_PATH_MODE_LIBRARY", "ONLY")
             .define("CMAKE_FIND_ROOT_PATH_MODE_INCLUDE", "ONLY")
@@ -201,6 +203,24 @@ fn main() {
         }
     }
     println!("cargo:rustc-env=DDNET_SERVER_DIR={}", server_dir.display());
+}
+
+fn clear_stale_windows_gnu_cache(cmake_build_dir: &Path, src: &Path) {
+    let cache = cmake_build_dir.join("CMakeCache.txt");
+    let Ok(contents) = fs::read_to_string(&cache) else {
+        return;
+    };
+    let src_str = src.to_string_lossy();
+    let stale_root = contents
+        .lines()
+        .any(|line| line.starts_with("CMAKE_FIND_ROOT_PATH:") && !line.ends_with('='));
+    let stale_ssp = contents.lines().any(|line| {
+        line.strip_prefix("SSP_LIBRARY:FILEPATH=")
+            .is_some_and(|p| !p.starts_with(src_str.as_ref()))
+    });
+    if stale_root || stale_ssp {
+        let _ = fs::remove_file(&cache);
+    }
 }
 
 fn copy_dir(from: &Path, to: &Path) {
