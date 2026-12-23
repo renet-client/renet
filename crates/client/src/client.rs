@@ -5,7 +5,7 @@
 //! `mapload`, `demo_glue`, `run`, `commands`); this file holds the state
 //! and the connection lifecycle.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fs::File;
 use std::rc::Rc;
@@ -196,6 +196,13 @@ pub(crate) struct EditJob {
     pub edit: Arc<Mutex<renet_demo::editor::DemoEdit>>,
 }
 
+/// Shared client socket QoS values (`net_iptos` / `net_tclass`) read by config save callbacks.
+#[derive(Debug, Default)]
+pub(crate) struct NetQosState {
+    pub iptos: Cell<u32>,
+    pub tclass: Cell<u32>,
+}
+
 /// `CClient`.
 pub struct Client {
     // --- interfaces -------------------------------------------------------
@@ -253,8 +260,7 @@ pub struct Client {
     // --- CClient ----------------------------------------------------------
     pub(crate) net: [NetClient; NUM_CONNS],
     pub(crate) net_sockets: [Option<Arc<UdpNetSocket>>; NUM_CONNS],
-    pub(crate) net_iptos: u32,
-    pub(crate) net_tclass: u32,
+    pub(crate) net_qos: Rc<NetQosState>,
     pub(crate) snapshot_delta: SharedSnapshotDelta,
     pub(crate) snapshot_delta_sixup: SharedSnapshotDelta,
     pub(crate) connect_address_str: String,
@@ -482,8 +488,7 @@ impl Client {
                 NetClient::default(),
             ],
             net_sockets: [None, None, None],
-            net_iptos: 0,
-            net_tclass: 0,
+            net_qos: Rc::new(NetQosState::default()),
             snapshot_delta,
             snapshot_delta_sixup,
             connect_address_str: String::new(),
@@ -1722,8 +1727,8 @@ impl Client {
         bind.port = *port as u16;
 
         let mut remaining = 25u32;
-        let iptos = self.net_iptos;
-        let tclass = self.net_tclass;
+        let iptos = self.net_qos.iptos.get();
+        let tclass = self.net_qos.tclass.get();
         loop {
             if let Some(socket) = net_udp_create_with_qos(bind, iptos, tclass) {
                 let socket = Arc::new(socket);

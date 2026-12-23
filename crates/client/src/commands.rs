@@ -13,13 +13,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use renet_console::config::SharedConfigManager;
 use renet_console::{
     CFGFLAG_CLIENT, CFGFLAG_SERVER, CFGFLAG_STORE, CLIENT_ID_UNSPECIFIED, ConResult, Console,
     OUTPUT_LEVEL_STANDARD,
 };
 use renet_net::addr::{net_addr_from_str, net_addr_from_url, net_addr_str};
 
-use crate::client::{Client, ClientState, RECORDER_MANUAL, RECORDER_MAX};
+use crate::client::{Client, ClientState, NetQosState, RECORDER_MANUAL, RECORDER_MAX};
 use crate::interfaces::GameClient;
 use crate::logger as log;
 
@@ -584,6 +585,8 @@ impl Client {
                     false
                 }
             })));
+
+        register_net_qos_save_callback(&self.config_manager, &self.net_qos);
     }
 
     /// `SaveUnknownCommandCallback`: unknown settings lines are kept and
@@ -885,13 +888,13 @@ impl Client {
 
     /// Updates `net_iptos` or `net_tclass`, or prints the current value when `val` is `None`.
     pub(crate) fn apply_socket_qos(&mut self, val: Option<i32>, is_tclass: bool) {
+        let slot = if is_tclass {
+            &self.net_qos.tclass
+        } else {
+            &self.net_qos.iptos
+        };
         let Some(raw) = val else {
-            let cur = if is_tclass {
-                self.net_tclass
-            } else {
-                self.net_iptos
-            };
-            self.console.log_info("net", &format!("Value: {cur}"));
+            self.console.log_info("net", &format!("Value: {}", slot.get()));
             return;
         };
         if !(0..=255).contains(&raw) {
@@ -900,11 +903,7 @@ impl Client {
             return;
         }
         let qos = raw as u32;
-        if is_tclass {
-            self.net_tclass = qos;
-        } else {
-            self.net_iptos = qos;
-        }
+        slot.set(qos);
         for sock in self.net_sockets.iter().flatten() {
             if is_tclass {
                 sock.set_tclass(qos);
@@ -972,4 +971,84 @@ mod tests {
         assert_eq!(q.pop(), Some(Cmd::NetTclass(None)));
         assert_eq!(q.pop(), Some(Cmd::NetTclass(Some(40))));
     }
+
+    #[test]
+    fn net_qos_save_callback_writes_nonzero_and_reloads() {
+        let mut console = Console::new(CFGFLAG_CLIENT);
+        console.store_commands(false);
+        let cfg_mgr = renet_console::config::ConfigManager::init(&mut console);
+        let qos = Rc::new(NetQosState::default());
+        register_net_qos_save_callback(&cfg_mgr, &qos);
+
+        assert!(
+            !cfg_mgr
+                .borrow()
+                .save_lines(&console)
+                .iter()
+                .any(|l| l.starts_with("net_iptos") || l.starts_with("net_tclass"))
+        );
+
+        qos.iptos.set(128);
+        qos.tclass.set(136);
+        let saved = cfg_mgr.borrow().save_lines(&console);
+        assert!(saved.iter().any(|l| l == "net_iptos 128"));
+        assert!(saved.iter().any(|l| l == "net_tclass 136"));
+
+        let q = PendingQueue::default();
+        let st = CFGFLAG_CLIENT | CFGFLAG_STORE;
+        {
+            let q1 = q.clone();
+            console.register(
+                "net_iptos",
+                "?i[value]",
+                st,
+                Rc::new(move |_c, r| {
+                    q1.push(Cmd::NetIpTos((r.num_arguments() > 0).then(|| r.get_integer(0))));
+                }),
+                "Get or set IPv4 IP_TOS",
+            );
+        }
+        {
+            let q2 = q.clone();
+            console.register(
+                "net_tclass",
+                "?i[value]",
+                st,
+                Rc::new(move |_c, r| {
+                    q2.push(Cmd::NetTclass((r.num_arguments() > 0).then(|| r.get_integer(0))));
+                }),
+                "Get or set IPv6 IPV6_TCLASS",
+            );
+        }
+        for line in &saved {
+            console.execute_line(line, CLIENT_ID_UNSPECIFIED, false);
+        }
+        assert_eq!(q.pop(), Some(Cmd::NetIpTos(Some(128))));
+        assert_eq!(q.pop(), Some(Cmd::NetTclass(Some(136))));
+
+        qos.iptos.set(0);
+        assert!(
+            !cfg_mgr
+                .borrow()
+                .save_lines(&console)
+                .iter()
+                .any(|l| l.starts_with("net_iptos"))
+        );
+    }
+}
+
+fn register_net_qos_save_callback(config_manager: &SharedConfigManager, net_qos: &Rc<NetQosState>) {
+    let qos = net_qos.clone();
+    config_manager
+        .borrow_mut()
+        .register_callback(Rc::new(move |_c, w| {
+            let iptos = qos.iptos.get();
+            let tclass = qos.tclass.get();
+            if iptos != 0 {
+                w.write_line(&format!("net_iptos {iptos}"));
+            }
+            if tclass != 0 {
+                w.write_line(&format!("net_tclass {tclass}"));
+            }
+        }));
 }

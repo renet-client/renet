@@ -8,7 +8,7 @@ This document tracks visible differences between ReNet and the original DDNet cl
 
 2. **Socket QoS defaults and console commands (`net_iptos`, `net_tclass`)**
    - UDP sockets default to `0` (best effort) for both IPv4 `IP_TOS` and IPv6 `IPV6_TCLASS` instead of `0xB8` (DSCP EF).
-   - Added two client console commands accepting decimal values (`0..=255`, default `0`; call with no arguments to print the current value):
+   - Added two client console commands accepting decimal values (`0..=255`, default `0`; call with no arguments to print the current value); non-zero values are persisted to `settings_ddnet.cfg` on config save:
      - `net_iptos [value]` — gets or sets IPv4 `IP_TOS` on client UDP sockets.
      - `net_tclass [value]` — gets or sets IPv6 `IPV6_TCLASS` on client UDP sockets (applied on non-Windows platforms).
 
