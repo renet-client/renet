@@ -7,6 +7,7 @@
 use renet_client::{CONN_DUMMY, CONN_MAIN, ClientState, SNAP_CURRENT, SNAP_PREV};
 use renet_game::TeamsCore;
 use renet_game::gamecore::{CharacterCore, CoreEnv, CoreWorld, SHOW_OTHERS_ONLY_TEAM};
+use renet_game::prediction::PredictedEvent;
 use renet_game::teams::{NUM_DDRACE_TEAMS, TEAM_FLOCK};
 use renet_game::vmath::*;
 use renet_map::mapitems::{
@@ -346,6 +347,10 @@ pub fn merge_snap_entities(
 }
 
 /// `ProcessEvents()`.
+fn predicted_event_without_extra_info(event_id: i32, pos: Vec2, tick: i32) -> PredictedEvent {
+    PredictedEvent::new(event_id, pos, -1, tick, -1)
+}
+
 fn process_events(ctx: &mut Ctx<'_>) {
     if ctx.gs.suppress_events {
         return;
@@ -362,7 +367,6 @@ fn process_events(ctx: &mut Ctx<'_>) {
         let alpha = 1.0f32;
         let volume = 1.0f32;
 
-        use renet_game::prediction::PredictedEvent;
         if ty == NETEVENTTYPE_DAMAGEIND {
             let ev: NetEventDamageInd = read_obj(&data);
             let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
@@ -381,7 +385,7 @@ fn process_events(ctx: &mut Ctx<'_>) {
             if !ctx
                 .gs
                 .predicted_world
-                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, 0))
+                .check_predicted_event_handled(&predicted_event_without_extra_info(ty, pos, tick))
             {
                 crate::with_slot!(ctx, effects, |e, cx| e.explosion(cx, pos, alpha));
             }
@@ -391,7 +395,7 @@ fn process_events(ctx: &mut Ctx<'_>) {
             if !ctx
                 .gs
                 .predicted_world
-                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, 0))
+                .check_predicted_event_handled(&predicted_event_without_extra_info(ty, pos, tick))
             {
                 crate::with_slot!(ctx, effects, |e, cx| e.hammer_hit(cx, pos, alpha, volume));
             }
@@ -1539,4 +1543,41 @@ pub fn process_demo_snapshot(snap: &mut Snapshot, zoom: f32, deadzone: i32, foll
 #[allow(dead_code)]
 fn is_team_play_gs(gs: &GameState) -> bool {
     is_team_play(gs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use renet_game::config::GameConfig;
+    use renet_game::prediction::GameWorld;
+
+    #[test]
+    fn confirmed_events_without_extra_info_match_predictions() {
+        let pos = Vec2::new(128.0, 64.0);
+        let tick = 42;
+        let mut world = GameWorld::new(1);
+        let config = GameConfig {
+            cl_predict_events: 1,
+            ..GameConfig::default()
+        };
+        world.world_config.predict_events = true;
+        world.game_tick = tick;
+
+        for event_id in [NETEVENTTYPE_EXPLOSION, NETEVENTTYPE_HAMMERHIT] {
+            world.predicted_events.clear();
+            if event_id == NETEVENTTYPE_EXPLOSION {
+                world.create_predicted_explosion_event(&config, pos, 0);
+            } else {
+                world.create_predicted_hammer_hit_event(&config, pos, 0);
+            }
+            world.predicted_events[0].handled = true;
+
+            assert!(
+                world.check_predicted_event_handled(&predicted_event_without_extra_info(
+                    event_id, pos, tick,
+                ))
+            );
+            assert!(world.predicted_events.is_empty());
+        }
+    }
 }
