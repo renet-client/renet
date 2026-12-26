@@ -102,8 +102,14 @@ impl Default for MultiView {
     }
 }
 
-fn set_camera_zoom(ctx: &mut Ctx<'_>, target: f32, smoothness: i32, is_user: bool) {
-    let env = CameraEnv::from_ctx(ctx);
+fn set_camera_zoom(
+    ctx: &mut Ctx<'_>,
+    multi_view_active: bool,
+    target: f32,
+    smoothness: i32,
+    is_user: bool,
+) {
+    let env = CameraEnv::from_ctx_with_multi_view(ctx, multi_view_active);
     let cfg = ctx.config().clone();
     ctx.comps
         .camera()
@@ -182,7 +188,7 @@ impl MultiView {
             Camera::zoom_steps_to_value((cfg.cl_default_zoom - 10) as f32),
             cfg.cl_smooth_zoom_time,
         );
-        set_camera_zoom(ctx, z, s, true);
+        set_camera_zoom(ctx, self.activated, z, s, true);
         self.personal_zoom = 0.0;
         self.teleported = false;
         self.old_camera_distance = 0.0;
@@ -471,9 +477,9 @@ impl MultiView {
         let zoom = self.calculate_zoom(ctx, min_pos, max_pos, avg_vel);
         if self.old_personal_zoom == self.personal_zoom {
             let s = ctx.config().cl_multiview_zoom_smoothness;
-            set_camera_zoom(ctx, zoom, s, false);
+            set_camera_zoom(ctx, self.activated, zoom, s, false);
         } else {
-            set_camera_zoom(ctx, zoom, 50, false);
+            set_camera_zoom(ctx, self.activated, zoom, 50, false);
         }
 
         let m = self.calculate_multiplier(ctx, target_pos);

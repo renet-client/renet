@@ -181,6 +181,20 @@ impl CameraEnv {
     /// [`CameraEnv::from_ctx`] while the graphics are lent out (the UI pass).
     pub fn from_ctx_with_tile_buffering(ctx: &mut Ctx<'_>, tile_buffering: bool) -> Self {
         let multi_view_active = ctx.comps.multi_view().is_activated();
+        Self::from_ctx_with_parts(ctx, tile_buffering, multi_view_active)
+    }
+
+    /// [`CameraEnv::from_ctx`] when the caller already owns `MultiView`.
+    pub fn from_ctx_with_multi_view(ctx: &mut Ctx<'_>, multi_view_active: bool) -> Self {
+        let tile_buffering = ctx.media.graphics.borrow().is_tile_buffering_enabled();
+        Self::from_ctx_with_parts(ctx, tile_buffering, multi_view_active)
+    }
+
+    fn from_ctx_with_parts(
+        ctx: &mut Ctx<'_>,
+        tile_buffering: bool,
+        multi_view_active: bool,
+    ) -> Self {
         let spec = ctx.gs.snap.spec_info;
         CameraEnv {
             state_demo: ctx.client.state() == ClientState::DemoPlayback,
