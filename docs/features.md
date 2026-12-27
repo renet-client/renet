@@ -44,6 +44,8 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 - **Country flags**: show each player's country flag next to their nameplate when a non-default country is set.
 - **Show "in menu" status icon**: renders a small white settings gear icon above players who currently have a menu open.
 - **Hide my "in menu" status**: prevents sending your own in-menu status flag to other players while keeping your menu controls unaffected.
+- **Show map finish status**: renders a green finish flag beside a player's nickname on their nameplate when they already have a map record.
+- **Dim overlapping names in spec**: while spectating and hovering close to a tee, dims other overlapping nameplates so the hovered player's name stays readable.
 
 ### Menu
 
@@ -51,6 +53,23 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 - **Hover animation**: smoothly animates hover highlights and press feedback across menu items and buttons.
 - **Settings animation**: smoothly animates hover, press, active tab highlights, and tab switches in Settings.
 - **Other animations**: animates main menu opening, dropdown selector open/close transitions, dialogs and popups, checkbox toggles and reset buttons, text input focus/caret movement/typing, and slider movement.
+- **UI sounds**: enables interface sound feedback (`hover`, `activate`, `adjust`, `open`, `close`, `enable`, `disable`, `focus`, `tab`), revealing individual selectors for **Hover**, **Button**, **Checkbox**, **Slider**, **Menu open**, **Menu close**, **Text input**, and **Tab** (each selectable as **No sound** or any bundled English clip name with instant preview).
+
+### Pet
+
+Renders a local companion pet tee that follows your movement smoothly in-game:
+
+- Toggle **Show the pet** and customize **Pet skin**, **Pet size** (`10–500%`), and **Pet opacity** (`10–100%`).
+
+### Identity hide
+
+Locally conceals your player identity on screen without changing data sent to the server:
+
+- **Apply to dummy**: extends local identity hiding to your dummy as well.
+- **Hide nickname everywhere**: replaces occurrences of your nickname across nameplates, HUD, scoreboard, spectator menu, chat, and info messages with a customizable **Replacement alias**.
+- **Decolorize & default tee**: locally displays your tee with the `default` skin colored white.
+- **Hide own messages**: hides your own chat messages locally.
+- **Hide clan, flag & eyes**: hides your clan name and country flag and forces normal tee eyes locally.
 
 ### Camera
 
@@ -173,6 +192,7 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - **Close pause menu on position change**: automatically closes the in-game pause menu when your tee's server coordinates shift, with an optional **Only if player is frozen** filter.
 - **Show muted icon in TAB**: displays a red muted icon next to the nicknames of players you have muted in the scoreboard.
 - **Log muted player messages in console**: logs messages sent by muted players to the client console while keeping them hidden from the in-game chat.
+- **Death on touching freeze**: automatically kills/resets your tee when frozen, with an **If tee has fallen** sub-option to trigger only when frozen while on solid ground.
 
 ### Accidental press protection
 
@@ -183,6 +203,7 @@ Draws directional markers (circles or mini tees) around your camera/player point
 
 - **Keep failed vote reason**: restores the entered vote reason inside the server control menu if the server rejects calling the vote.
 - **Vote queue**: lets you queue a vote from the call-vote menu or console while another vote is already running, displays a **Queued vote** panel under the active vote HUD, and allows cancelling via the menu button or key bind.
+- **Auto vote F4 when far**: automatically votes no (`F4`) on server option change votes (ignoring ban, kick, mute, pause, and move votes, as well as votes called by yourself, your dummy, friends, or teammates) once your race time reaches **Minimum race time** (default `10 min`), with optional **Tag vote caller** and customizable **Chat message** (default `far %t min f4 pls`).
 
 ### Desktop notifications
 
@@ -357,3 +378,11 @@ In **Settings → Controls**, the **ReNet Extented** section lets you bind keys 
 - **Cancel queued vote**
 - **Open bind wheel**
 - **Toggle bind wheel**
+
+## Profiles
+
+Available in **Settings → Profiles** (below **Assets**) for managing saved **Player** and **Dummy** setups (`add_profile`):
+
+- Save, overwrite, load (double-click or **Load**), duplicate, reorder, delete, clear, or search profiles.
+- Independently choose which fields a profile applies (custom colors, skin, body/feet colors, clan with **Overwrite clan even if empty**, name, emote, and country flag).
+- Inspect live **Current → After load** tee and nameplate comparison previews before applying a profile.
