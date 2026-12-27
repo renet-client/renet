@@ -33,6 +33,7 @@ mod settings_assets;
 mod settings_controls;
 mod settings_ddnet;
 mod settings_graphics;
+mod settings_profiles;
 mod settings_tee;
 mod settings_tee7;
 mod start;
@@ -55,7 +56,7 @@ pub const PAGE_NETWORK: i32 = 16;
 pub const PAGE_GHOST: i32 = 17;
 
 pub const SETTINGS_LANGUAGE: usize = 0;
-pub const SETTINGS_LENGTH: usize = 12;
+pub const SETTINGS_LENGTH: usize = 13;
 
 pub const BIG_TAB_INTERNET: usize = 1;
 pub const BIG_TAB_LAN: usize = 2;
@@ -843,7 +844,11 @@ impl Menus {
             );
         }
 
-        ui.do_button_logic(id, if checked { 1 } else { 0 }, rect, BUTTONFLAG_LEFT)
+        let ret = ui.do_button_logic(id, if checked { 1 } else { 0 }, rect, BUTTONFLAG_LEFT);
+        if ret != 0 && !checked {
+            ui.ui.emit_sound(renet_ui::UiSoundKind::Tab);
+        }
+        ret
     }
 
     /// `DoButton_GridHeader`.
@@ -962,7 +967,11 @@ impl Menus {
             &LabelProperties::default(),
         );
 
-        ui.do_button_logic(id, 0, rect, flags)
+        let ret = ui.do_button_logic(id, 0, rect, flags);
+        if ret != 0 {
+            ui.ui.emit_sound(renet_ui::UiSoundKind::Checkbox);
+        }
+        ret
     }
 
     /// `DoLine_ColorPicker`: `value` is the packed HSLA config variable,

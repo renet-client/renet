@@ -33,6 +33,9 @@ impl Menus {
         if active != self.menu_active {
             ui.set_hot_item(None);
             ui.set_active_item(None);
+            if active {
+                ui.suppress_hover_sound();
+            }
         }
         self.set_active_inner(ctx, active);
     }
@@ -43,12 +46,29 @@ impl Menus {
             let mut ui = ctx.media.ui.borrow_mut();
             ui.set_hot_item(None);
             ui.set_active_item(None);
+            if active {
+                ui.suppress_hover_sound();
+            }
         }
         self.set_active_inner(ctx, active);
     }
 
     fn set_active_inner(&mut self, ctx: &mut Ctx<'_>, active: bool) {
+        let prev_active = self.menu_active;
         self.menu_active = active;
+        if self.is_init && active != prev_active {
+            let storage = ctx.client.storage.clone();
+            let cfg = ctx.client.config().clone();
+            let sound = ctx.media.sound.borrow();
+            let kind = if active {
+                renet_ui::UiSoundKind::Open
+            } else {
+                renet_ui::UiSoundKind::Close
+            };
+            ctx.gs
+                .ui_sounds
+                .play_one(&sound, &storage, &cfg, &ctx.gs.extented, kind);
+        }
         if !self.menu_active {
             if self.need_sendinfo {
                 crate::gameclient::send_info(ctx, false);

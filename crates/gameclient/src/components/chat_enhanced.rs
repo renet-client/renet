@@ -51,6 +51,7 @@ pub(super) enum ChatPopupAction {
 pub(super) struct ChatContextPopup {
     pub id: UiId,
     pub text: String,
+    pub translate_label: String,
     pub target_slots: Vec<usize>,
     pub mute_cids: Vec<i32>,
     pub selected_count: usize,
@@ -67,6 +68,7 @@ impl Default for ChatContextPopup {
         Self {
             id: UiId::new_unique(),
             text: String::new(),
+            translate_label: String::new(),
             target_slots: Vec::new(),
             mute_cids: Vec::new(),
             selected_count: 1,
@@ -100,7 +102,11 @@ impl PopupMenu for ChatContextPopup {
             result = PopupResult::CloseCurrent;
         }
         rect = rect.h_split_top(gap).1;
-        let translate_label = format!("{}{}", localize("Translate"), count_suffix);
+        let translate_label = if self.translate_label.is_empty() {
+            format!("{}{}", localize("Translate"), count_suffix)
+        } else {
+            self.translate_label.clone()
+        };
         if render_popup_row(ui, &self.translate_btn, &translate_label, row_h, &mut rect, active) {
             self.actions
                 .push(ChatPopupAction::Translate(self.target_slots.clone()));
@@ -512,7 +518,8 @@ fn draw_picker_entry(
     name_cursor.flags |= TEXTFLAG_ELLIPSIS_AT_END;
     name_cursor.line_width = 180.0;
     let client = &ctx.gs.clients[cid as usize];
-    text.text_ex(gfx, &mut name_cursor, &client.name, None);
+    let display_name = crate::gameclient::mask_identity_str(ctx, &client.name);
+    text.text_ex(gfx, &mut name_cursor, &display_name, None);
 
     if let (Some(gi), Some(gd)) = (ctx.gs.snap.game_info_obj, ctx.gs.snap.game_data_obj)
         && gi.game_flags & GAMEFLAG_FLAGS != 0
@@ -536,6 +543,7 @@ fn draw_picker_entry(
     }
 
     let mut tee_info = client.render_info.clone();
+    crate::gameclient::apply_identity_hide_tee(ctx, cid, &mut tee_info);
     tee_info.size *= l.tee_scale;
     if let Some(rt) = ctx.media.render_tools.borrow().as_ref() {
         rt.render_idle_tee_at_center(
@@ -993,7 +1001,7 @@ impl ChatEnhancedState {
         });
     }
 
-    pub fn try_open_context_menu(&mut self, ctx: &mut Ctx<'_>) -> bool {
+    pub fn try_open_context_menu(&mut self, ctx: &mut Ctx<'_>, lines: &[super::ChatLine]) -> bool {
         let Some((mx, my)) = self.chat_mouse_pos(ctx) else {
             return false;
         };
@@ -1045,6 +1053,58 @@ impl ChatEnhancedState {
             return false;
         };
 
+        let mut all_revertable = !target_slots.is_empty();
+        let mut detected_lang: Option<String> = None;
+        let mut mixed_or_empty = false;
+        for &slot in &target_slots {
+            let line = if slot < super::MAX_LINES {
+                lines.get(slot).filter(|l| l.initialized)
+            } else {
+                self.older_lines.get(slot - super::MAX_LINES)
+            };
+            let st = line
+                .and_then(|l| l.translation.as_ref())
+                .map(|rc| rc.borrow().clone());
+            match st {
+                Some(ChatTranslationState::Ready { language, .. }) => {
+                    let short = renet_extented::format_iso_lang_short(&language);
+                    if short.is_empty() {
+                        mixed_or_empty = true;
+                    } else if let Some(prev) = &detected_lang {
+                        if prev != &short {
+                            mixed_or_empty = true;
+                        }
+                    } else {
+                        detected_lang = Some(short);
+                    }
+                }
+                Some(ChatTranslationState::Error(_)) => {
+                    mixed_or_empty = true;
+                }
+                _ => {
+                    all_revertable = false;
+                    break;
+                }
+            }
+        }
+        let count_suffix = if selected_count > 1 {
+            format!(" ({selected_count})")
+        } else {
+            String::new()
+        };
+        let translate_label = if all_revertable {
+            let base = if !mixed_or_empty
+                && let Some(lang) = detected_lang
+            {
+                localize("Revert %s").replacen("%s", &lang, 1)
+            } else {
+                localize("Revert err")
+            };
+            format!("{base}{count_suffix}")
+        } else {
+            format!("{}{}", localize("Translate"), count_suffix)
+        };
+
         let all_muted = !mute_cids.is_empty()
             && mute_cids
                 .iter()
@@ -1053,6 +1113,7 @@ impl ChatEnhancedState {
         {
             let mut popup = self.popup.borrow_mut();
             popup.text = text;
+            popup.translate_label = translate_label.clone();
             popup.target_slots = target_slots;
             popup.mute_cids = mute_cids;
             popup.selected_count = selected_count;
@@ -1063,13 +1124,22 @@ impl ChatEnhancedState {
         self.menu_target_slot = target_slot;
         let popup_id = self.popup.borrow().id;
         let popup_h = if has_mute { 74.0 } else { 52.0 };
+        let popup_w = if let Some(text_rc) = ctx.media.text.clone() {
+            let mut text_r = text_rc.borrow_mut();
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            text_r.set_font_preset(renet_text::FontPreset::DefaultFont);
+            let w = text_r.text_width(&mut gfx, 12.0, &translate_label, None, -1.0, 0);
+            148.0f32.max(w + 26.0)
+        } else {
+            148.0
+        };
         let popup_rc = self.popup.clone();
         crate::ui_glue::with_ui(ctx, |ui, _| {
             ui.do_popup_menu(
                 popup_id,
                 ui_pos.x,
                 ui_pos.y,
-                148.0,
+                popup_w,
                 popup_h,
                 popup_rc,
                 PopupMenuProperties::default(),

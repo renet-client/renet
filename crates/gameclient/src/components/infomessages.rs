@@ -201,11 +201,12 @@ impl InfoMessages {
             let mut cursor = TextCursor::default();
             cursor.font_size = FONT_SIZE;
             text.set_text_color(name_color(m.victim_ids[0]));
+            let masked_victim = crate::gameclient::mask_identity_str(ctx, &m.victim_name);
             text.create_text_container(
                 gfx,
                 &mut m.victim_text_container_index,
                 &mut cursor,
-                &m.victim_name,
+                &masked_victim,
                 None,
             );
         }
@@ -214,11 +215,12 @@ impl InfoMessages {
             let mut cursor = TextCursor::default();
             cursor.font_size = FONT_SIZE;
             text.set_text_color(name_color(m.killer_id));
+            let masked_killer = crate::gameclient::mask_identity_str(ctx, &m.killer_name);
             text.create_text_container(
                 gfx,
                 &mut m.killer_text_container_index,
                 &mut cursor,
-                &m.killer_name,
+                &masked_killer,
                 None,
             );
         }
@@ -375,18 +377,26 @@ impl InfoMessages {
                 msg.weapon,
             ));
             let (title, body, visual) = if victim_active && killer_active && msg.killer != msg.victim {
-                let killer_name =
-                    crate::util::str_copy(&ctx.gs.clients[msg.killer as usize].name, 64);
-                let victim_name =
-                    crate::util::str_copy(&ctx.gs.clients[msg.victim as usize].name, 64);
+                let killer_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.killer as usize].name,
+                );
+                let victim_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.victim as usize].name,
+                );
+                let mut killer_ri = ctx.gs.clients[msg.killer as usize].render_info;
+                let mut victim_ri = ctx.gs.clients[msg.victim as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.killer, &mut killer_ri);
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.victim, &mut victim_ri);
                 let visual = renet_extented::NotificationVisual::TeePair {
                     left: renet_extented::NotificationTee {
-                        payload: ctx.gs.clients[msg.killer as usize].render_info,
+                        payload: killer_ri,
                         emote: EMOTE_ANGRY,
                         facing_x: 1.0,
                     },
                     right: renet_extented::NotificationTee {
-                        payload: ctx.gs.clients[msg.victim as usize].render_info,
+                        payload: victim_ri,
                         emote: EMOTE_PAIN,
                         facing_x: -1.0,
                     },
@@ -402,11 +412,15 @@ impl InfoMessages {
                     visual,
                 )
             } else if victim_active {
-                let victim_name =
-                    crate::util::str_copy(&ctx.gs.clients[msg.victim as usize].name, 64);
+                let victim_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.victim as usize].name,
+                );
+                let mut victim_ri = ctx.gs.clients[msg.victim as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.victim, &mut victim_ri);
                 let visual = renet_extented::NotificationVisual::Tee {
                     tee: renet_extented::NotificationTee {
-                        payload: ctx.gs.clients[msg.victim as usize].render_info,
+                        payload: victim_ri,
                         emote: EMOTE_PAIN,
                         facing_x: -1.0,
                     },
@@ -424,11 +438,15 @@ impl InfoMessages {
                     visual,
                 )
             } else {
-                let killer_name =
-                    crate::util::str_copy(&ctx.gs.clients[msg.killer as usize].name, 64);
+                let killer_name = crate::gameclient::mask_identity_str(
+                    ctx,
+                    &ctx.gs.clients[msg.killer as usize].name,
+                );
+                let mut killer_ri = ctx.gs.clients[msg.killer as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, msg.killer, &mut killer_ri);
                 let visual = renet_extented::NotificationVisual::Tee {
                     tee: renet_extented::NotificationTee {
-                        payload: ctx.gs.clients[msg.killer as usize].render_info,
+                        payload: killer_ri,
                         emote: EMOTE_ANGRY,
                         facing_x: 1.0,
                     },
@@ -500,7 +518,10 @@ impl InfoMessages {
             && (msg.client_id == ctx.gs.snap.local_client_id
                 || ctx.gs.local_ids.contains(&msg.client_id))
         {
-            let name = crate::util::str_copy(&ctx.gs.clients[msg.client_id as usize].name, 64);
+            let name = crate::gameclient::mask_identity_str(
+                ctx,
+                &ctx.gs.clients[msg.client_id as usize].name,
+            );
             let time_text = str_time_float(msg.time as f32 / 1000.0, TimeFormat::HoursCentisecs);
             ctx.client
                 .notify_desktop_event(&localize("Finished"), &format!("{name} - {time_text}"));
@@ -526,6 +547,8 @@ impl InfoMessages {
             };
             let body = format!("{name} - {time_text}{diff_text}");
             let accent = is_record.then_some(ColorRgba::new(0.24, 0.56, 0.98, 1.0));
+            let mut finish_ri = ctx.gs.clients[msg.client_id as usize].render_info;
+            crate::gameclient::apply_identity_hide_tee(ctx, msg.client_id, &mut finish_ri);
             let ext = ctx.gs.extented.clone();
             ctx.gs.notifications.push(
                 &ext,
@@ -535,7 +558,7 @@ impl InfoMessages {
                     body,
                     visual: renet_extented::NotificationVisual::Tee {
                         tee: renet_extented::NotificationTee {
-                            payload: ctx.gs.clients[msg.client_id as usize].render_info,
+                            payload: finish_ri,
                             emote: if is_record { EMOTE_HAPPY } else { EMOTE_NORMAL },
                             facing_x: -1.0,
                         },
@@ -581,6 +604,7 @@ impl InfoMessages {
     fn render_tee(
         ctx: &Ctx<'_>,
         gfx: &mut Graphics,
+        client_id: i32,
         info: &Option<SharedTeeRenderInfo>,
         pos: GVec2,
         emote: i32,
@@ -589,8 +613,17 @@ impl InfoMessages {
         let rt = ctx.media.render_tools.borrow();
         if let (Some(rt), Some(info)) = (rt.as_ref(), info) {
             let config = crate::components::map_layers::render_config(ctx);
-            let tee = info.borrow().tee_render_info.clone();
-            rt.render_idle_tee_at_center(gfx, &config, &tee, pos, emote, dir, 1.0);
+            let mut tee = info.borrow().tee_render_info.clone();
+            crate::gameclient::apply_identity_hide_tee(ctx, client_id, &mut tee);
+            let eff_emote = if ctx.gs.extented.identity_hide != 0
+                && ctx.gs.extented.identity_hide_extras != 0
+                && crate::gameclient::is_identity_hidden_client(ctx, client_id)
+            {
+                EMOTE_NORMAL
+            } else {
+                emote
+            };
+            rt.render_idle_tee_at_center(gfx, &config, &tee, pos, eff_emote, dir, 1.0);
         }
     }
 
@@ -655,6 +688,7 @@ impl InfoMessages {
             Self::render_tee(
                 ctx,
                 gfx,
+                m.victim_ids[j],
                 &m.victim_managed_tee_render_infos[j],
                 GVec2::new(x, y + ROW_HEIGHT / 2.0),
                 EMOTE_PAIN,
@@ -706,6 +740,7 @@ impl InfoMessages {
                 Self::render_tee(
                     ctx,
                     gfx,
+                    m.killer_id,
                     &m.killer_managed_tee_render_info,
                     GVec2::new(x, y + ROW_HEIGHT / 2.0),
                     EMOTE_ANGRY,
@@ -820,6 +855,7 @@ impl InfoMessages {
         Self::render_tee(
             ctx,
             gfx,
+            m.victim_ids[0],
             &m.victim_managed_tee_render_infos[0],
             GVec2::new(x, y + ROW_HEIGHT / 2.0),
             emote,

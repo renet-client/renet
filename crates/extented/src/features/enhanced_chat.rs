@@ -308,12 +308,40 @@ pub fn find_hovered_bubble<'a>(
     })
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ChatDraftSlot {
+    text: String,
+    saved_at_s: f64,
+}
+
+impl ChatDraftSlot {
+    fn clear(&mut self) {
+        self.text.clear();
+        self.saved_at_s = 0.0;
+    }
+
+    fn set(&mut self, text: String, now_s: f64) {
+        if text.is_empty() {
+            self.clear();
+        } else {
+            self.text = text;
+            self.saved_at_s = now_s;
+        }
+    }
+
+    fn is_expired(&self, now_s: f64, reset_secs: i32) -> bool {
+        reset_secs > 0
+            && !self.text.is_empty()
+            && (now_s - self.saved_at_s) >= reset_secs as f64
+    }
+}
+
 /// Stores unsent chat input drafts per mode (`all`/`team`) and as a shared cross-mode draft.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChatDraftStore {
-    all: String,
-    team: String,
-    shared: String,
+    all: ChatDraftSlot,
+    team: ChatDraftSlot,
+    shared: ChatDraftSlot,
 }
 
 impl ChatDraftStore {
@@ -324,23 +352,41 @@ impl ChatDraftStore {
     }
 
     /// Saves unfinished input on chat close; mirrors into the shared slot so toggling sharing works immediately.
-    pub fn save(&mut self, is_team: bool, _share_modes: bool, text: String) {
+    pub fn save(&mut self, is_team: bool, _share_modes: bool, text: String, now_s: f64) {
         if is_team {
-            self.team = text.clone();
+            self.team.set(text.clone(), now_s);
         } else {
-            self.all = text.clone();
+            self.all.set(text.clone(), now_s);
         }
-        self.shared = text;
+        self.shared.set(text, now_s);
     }
 
-    /// Returns the draft to restore when opening all or team chat.
-    pub fn load(&self, is_team: bool, share_modes: bool) -> &str {
+    /// Clears any drafts whose age reached `reset_secs` and returns a preview of the first non-empty expired text.
+    pub fn prune_expired(&mut self, now_s: f64, reset_secs: i32) -> Option<String> {
+        if reset_secs <= 0 {
+            return None;
+        }
+        let mut expired_preview = None;
+        for slot in [&mut self.shared, &mut self.all, &mut self.team] {
+            if slot.is_expired(now_s, reset_secs) {
+                if expired_preview.is_none() && !slot.text.trim().is_empty() {
+                    expired_preview = Some(slot.text.clone());
+                }
+                slot.clear();
+            }
+        }
+        expired_preview
+    }
+
+    /// Returns the draft to restore when opening all or team chat, discarding expired drafts first.
+    pub fn load(&mut self, is_team: bool, share_modes: bool, now_s: f64, reset_secs: i32) -> &str {
+        self.prune_expired(now_s, reset_secs);
         if share_modes {
-            &self.shared
+            &self.shared.text
         } else if is_team {
-            &self.team
+            &self.team.text
         } else {
-            &self.all
+            &self.all.text
         }
     }
 
@@ -1048,21 +1094,39 @@ mod tests {
     #[test]
     fn draft_store_keeps_separate_or_shared_drafts_and_clears_on_send() {
         let mut store = ChatDraftStore::default();
-        store.save(false, false, "hi all".to_owned());
-        store.save(true, false, "hi team".to_owned());
-        assert_eq!(store.load(false, false), "hi all");
-        assert_eq!(store.load(true, false), "hi team");
+        store.save(false, false, "hi all".to_owned(), 10.0);
+        store.save(true, false, "hi team".to_owned(), 12.0);
+        assert_eq!(store.load(false, false, 15.0, 300), "hi all");
+        assert_eq!(store.load(true, false, 15.0, 300), "hi team");
 
         store.clear(false, false);
-        assert_eq!(store.load(false, false), "");
-        assert_eq!(store.load(true, false), "hi team");
+        assert_eq!(store.load(false, false, 15.0, 300), "");
+        assert_eq!(store.load(true, false, 15.0, 300), "hi team");
 
-        store.save(false, true, "shared msg".to_owned());
-        assert_eq!(store.load(true, true), "shared msg");
-        assert_eq!(store.load(false, true), "shared msg");
+        store.save(false, true, "shared msg".to_owned(), 20.0);
+        assert_eq!(store.load(true, true, 25.0, 300), "shared msg");
+        assert_eq!(store.load(false, true, 25.0, 300), "shared msg");
 
         store.clear(true, true);
-        assert_eq!(store.load(false, true), "");
-        assert_eq!(store.load(true, false), "");
+        assert_eq!(store.load(false, true, 25.0, 300), "");
+        assert_eq!(store.load(true, false, 25.0, 300), "");
+    }
+
+    #[test]
+    fn draft_store_expires_after_timeout_and_never_expires_when_zero() {
+        let mut store = ChatDraftStore::default();
+        store.save(false, false, "keep me".to_owned(), 100.0);
+        assert_eq!(store.prune_expired(1000.0, 0), None);
+        assert_eq!(store.load(false, false, 1000.0, 0), "keep me");
+
+        assert_eq!(store.prune_expired(399.9, 300), None);
+        assert_eq!(store.load(false, false, 399.9, 300), "keep me");
+
+        assert_eq!(
+            store.prune_expired(400.0, 300),
+            Some("keep me".to_owned())
+        );
+        assert_eq!(store.prune_expired(401.0, 300), None);
+        assert_eq!(store.load(false, false, 401.0, 300), "");
     }
 }

@@ -1258,6 +1258,12 @@ impl Component for Skins {
             );
             crate::with_slot!(ctx, menus, |m, cx| m.render_loading(cx, &c, &s, 0));
         });
+        // Players::on_init creates default_tee_render_info before Skins::on_init loads "default"
+        if let Some(info) = &ctx.gs.default_tee_render_info {
+            let cfg = ctx.config().clone();
+            let skin = self.find(&cfg, "default");
+            info.borrow_mut().tee_render_info.apply(&skin);
+        }
     }
 
     fn on_shutdown(&mut self, _ctx: &mut Ctx<'_>) {

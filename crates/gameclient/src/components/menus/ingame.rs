@@ -888,7 +888,7 @@ impl Menus {
                     "{}\nAddress: ddnet://{}\nMy IGN: {}\n",
                     info.name,
                     info.address,
-                    ctx.client.player_name()
+                    crate::gameclient::mask_identity_str(ctx, ctx.client.player_name())
                 );
                 let text = renet_console::cstr::copy_trunc_str(&text, 256);
                 ui.input.set_clipboard_text(&text);

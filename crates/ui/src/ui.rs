@@ -373,6 +373,19 @@ impl Default for ValueSelectorProperties {
     }
 }
 
+/// Semantic UI sound effect event emitted during a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiSoundKind {
+    Hover,
+    Activate,
+    Checkbox,
+    Adjust,
+    Open,
+    Close,
+    Focus,
+    Tab,
+}
+
 /// `SProgressSpinnerProperties`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProgressSpinnerProperties {
@@ -562,6 +575,12 @@ pub struct Ui {
     pub anim_config: UiAnimConfig,
     /// Persistent per-widget animation state.
     pub anim: UiAnimState,
+    /// Whether UI sound events should be recorded for this frame.
+    pub ui_sounds_enabled: bool,
+    sound_events: Vec<UiSoundKind>,
+    sound_previews: Vec<i32>,
+    last_sound_hot_item: Option<UiId>,
+    suppress_hover_sound_frames: u8,
     scrollbar_reset_ids: HashMap<UiId, UiId>,
     localize: LocalizeFn,
     clock: TimeFn,
@@ -671,6 +690,11 @@ impl Ui {
             config: UiConfig::default(),
             anim_config: UiAnimConfig::default(),
             anim: UiAnimState::default(),
+            ui_sounds_enabled: false,
+            sound_events: Vec::new(),
+            sound_previews: Vec::new(),
+            last_sound_hot_item: None,
+            suppress_hover_sound_frames: 0,
             scrollbar_reset_ids: HashMap::new(),
             localize: Box::new(str::to_owned),
             clock,
@@ -982,6 +1006,7 @@ impl Ui {
                 self.popup_menus.remove(i);
             }
             self.set_active_item(None);
+            self.emit_sound(UiSoundKind::Close);
         }
     }
     /// `ClosePopupMenus`.
@@ -989,8 +1014,12 @@ impl Ui {
         if self.popup_menus.is_empty() {
             return;
         }
+        let had_open = self.popup_menus.iter().any(|p| !p.closing);
         self.popup_menus.clear();
         self.set_active_item(None);
+        if had_open {
+            self.emit_sound(UiSoundKind::Close);
+        }
     }
 
     /// `SetDispatchInputCallback` (the back button sends Escape through it).
@@ -1000,6 +1029,50 @@ impl Ui {
     /// `SetOnBackButtonPressedCallback`.
     pub fn set_on_back_button_pressed_callback(&mut self, f: Option<Box<dyn FnMut()>>) {
         self.on_back_button_pressed = f;
+    }
+
+    /// Suppresses hover SFX for the next two frames (used after menu/popup open).
+    pub fn suppress_hover_sound(&mut self) {
+        self.suppress_hover_sound_frames = self.suppress_hover_sound_frames.max(2);
+    }
+
+    /// Records a UI sound event when `ui_sounds_enabled` is true.
+    pub fn emit_sound(&mut self, kind: UiSoundKind) {
+        if !self.ui_sounds_enabled {
+            return;
+        }
+        // Specific semantic actions override the generic click sound from do_button_logic.
+        let overrides_activate = matches!(
+            kind,
+            UiSoundKind::Tab
+                | UiSoundKind::Checkbox
+                | UiSoundKind::Adjust
+                | UiSoundKind::Focus
+                | UiSoundKind::Open
+                | UiSoundKind::Close
+        );
+        if overrides_activate && self.sound_events.last() == Some(&UiSoundKind::Activate) {
+            self.sound_events.pop();
+        }
+        if matches!(kind, UiSoundKind::Open | UiSoundKind::Close) {
+            self.suppress_hover_sound();
+        }
+        self.sound_events.push(kind);
+    }
+
+    /// Queues an immediate sound clip preview index (from UI sound selector dropdowns).
+    pub fn preview_sound_clip(&mut self, clip_choice: i32) {
+        self.sound_previews.push(clip_choice);
+    }
+
+    /// Drains all UI sound events queued during the current UI pass.
+    pub fn take_sound_events(&mut self) -> Vec<UiSoundKind> {
+        std::mem::take(&mut self.sound_events)
+    }
+
+    /// Drains all clip preview requests queued during the current UI pass.
+    pub fn take_sound_previews(&mut self) -> Vec<i32> {
+        std::mem::take(&mut self.sound_previews)
     }
 
     /// `OnReset` (tooltips).
@@ -1184,6 +1257,27 @@ impl UiCtx<'_> {
         ui.becoming_hot_item = None;
         ui.hot_scroll_region = ui.becoming_hot_scroll_region;
         ui.becoming_hot_scroll_region = None;
+
+        let hovered_popup_bg = ui
+            .hot_item
+            .is_some_and(|hot| ui.popup_menus.iter().any(|p| p.id == hot));
+        if ui.suppress_hover_sound_frames > 0 {
+            ui.suppress_hover_sound_frames -= 1;
+            ui.last_sound_hot_item = ui.hot_item;
+        } else {
+            let moved = ui.mouse_delta.x.abs() > 0.01 || ui.mouse_delta.y.abs() > 0.01;
+            if ui.enabled
+                && ui.active_item.is_none()
+                && ui.mouse_buttons == 0
+                && ui.hot_item != ui.last_sound_hot_item
+                && ui.hot_item.is_some()
+                && !hovered_popup_bg
+                && moved
+            {
+                ui.emit_sound(UiSoundKind::Hover);
+            }
+            ui.last_sound_hot_item = ui.hot_item;
+        }
 
         if ui.enabled {
             let last = ui.last_active_item;
@@ -1404,6 +1498,7 @@ impl UiCtx<'_> {
             if !ui.mouse_button(ui.active_button_logic_button) {
                 if inside && checked >= 0 {
                     ret = 1 + ui.active_button_logic_button;
+                    ui.emit_sound(UiSoundKind::Activate);
                 }
                 ui.set_active_item(None);
                 ui.active_button_logic_button = -1;
@@ -1888,6 +1983,7 @@ impl UiCtx<'_> {
         } else if self.ui.hot_item == Some(id) && self.ui.mouse_button(0) {
             if !active {
                 just_got_active = true;
+                self.ui.emit_sound(UiSoundKind::Focus);
             }
             self.ui.set_active_item(Some(id));
         }
@@ -2448,6 +2544,7 @@ impl UiCtx<'_> {
                     || vs_button == 1)
             {
                 self.ui.value_selector.last_text_id = Some(id);
+                self.ui.emit_sound(UiSoundKind::Focus);
                 let input = self.ui.value_selector.number_input.clone();
                 input.set_integer64(current, base, props.hex_prefix);
                 input.select_all();
@@ -2492,6 +2589,7 @@ impl UiCtx<'_> {
                     vs.scroll_value += delta * factor;
 
                     if absolute(vs.scroll_value) > props.scale {
+                        let prev = current;
                         let count = (vs.scroll_value / props.scale) as i64;
                         vs.scroll_value %= props.scale;
                         current = current.wrapping_add(props.step.wrapping_mul(count));
@@ -2504,6 +2602,9 @@ impl UiCtx<'_> {
                         } else {
                             current = ((current as f32 / props.step as f32).ceil()
                                 * props.step as f32) as i64;
+                        }
+                        if current != prev {
+                            self.ui.emit_sound(UiSoundKind::Adjust);
                         }
                     }
                 }
@@ -2735,6 +2836,9 @@ impl UiCtx<'_> {
             let max = rail.w - handle.w;
             let cur = self.ui.mouse_x() - self.ui.active_scrollbar_offset;
             ret = clampf((cur - min) / max, 0.0, 1.0);
+            if color_inner.is_some() && (ret - current).abs() > 0.002 {
+                self.ui.emit_sound(UiSoundKind::Adjust);
+            }
 
             let text = self.ui.localize("Hold Shift to be more precise.");
             self.do_tooltip_ex(Tooltip::new(
@@ -2932,6 +3036,7 @@ impl UiCtx<'_> {
 
         if *option != value {
             *option = value;
+            self.ui.emit_sound(UiSoundKind::Adjust);
             return true;
         }
         false
@@ -3015,6 +3120,7 @@ impl UiCtx<'_> {
             && !at_default
         {
             *option = default_value;
+            self.ui.emit_sound(UiSoundKind::Adjust);
             if animate_other {
                 self.ui.anim.trigger_pulse(reset_id);
             }
@@ -3334,4 +3440,32 @@ fn str_comp_num(a: &[u8], b: &[u8], n: usize) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ui_sound_queue_respects_toggle_and_semantic_overrides() {
+        let mut ui = Ui::new();
+        ui.emit_sound(UiSoundKind::Activate);
+        assert!(ui.take_sound_events().is_empty());
+
+        ui.ui_sounds_enabled = true;
+        ui.emit_sound(UiSoundKind::Hover);
+        ui.emit_sound(UiSoundKind::Activate);
+        ui.emit_sound(UiSoundKind::Tab);
+        ui.emit_sound(UiSoundKind::Activate);
+        ui.emit_sound(UiSoundKind::Checkbox);
+        assert_eq!(
+            ui.take_sound_events(),
+            vec![UiSoundKind::Hover, UiSoundKind::Tab, UiSoundKind::Checkbox]
+        );
+        assert!(ui.take_sound_events().is_empty());
+
+        ui.preview_sound_clip(2);
+        assert_eq!(ui.take_sound_previews(), vec![2]);
+        assert!(ui.take_sound_previews().is_empty());
+    }
 }

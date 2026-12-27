@@ -506,10 +506,19 @@ impl Chat {
         }
 
         if self.mode == MODE_NONE {
-            let (enabled, allow_wall_hook, allow_solid_below, notify) = (
+            let (
+                enabled,
+                allow_wall_hook,
+                allow_solid_below,
+                allow_frozen,
+                disallow_on_players,
+                notify,
+            ) = (
                 ctx.gs.extented.block_chat_in_air != 0,
                 ctx.gs.extented.block_chat_allow_wall_hook != 0,
                 ctx.gs.extented.block_chat_allow_solid_below != 0,
+                ctx.gs.extented.block_chat_allow_frozen != 0,
+                ctx.gs.extented.block_chat_disallow_on_players != 0,
                 ctx.gs.extented.block_chat_notify != 0,
             );
             if Self::try_air_block(
@@ -517,6 +526,8 @@ impl Chat {
                 enabled,
                 allow_wall_hook,
                 allow_solid_below,
+                allow_frozen,
+                disallow_on_players,
                 notify,
                 "Cannot open chat while in midair",
                 renet_ui::font_icon::COMMENT_SLASH,
@@ -802,16 +813,23 @@ impl Chat {
         if slots.is_empty() {
             return;
         }
-        if slots.len() == 1
-            && let Some(line) = self.slot_line_mut(slots[0])
-            && let Some(existing) = &line.translation
-            && matches!(
-                &*existing.borrow(),
-                renet_extented::ChatTranslationState::Ready { .. }
-                    | renet_extented::ChatTranslationState::Error(_)
-            )
-        {
-            line.translation = None;
+        let all_revertable = slots.iter().all(|&slot| {
+            self.slot_line_mut(slot)
+                .and_then(|l| l.translation.as_ref())
+                .is_some_and(|st| {
+                    matches!(
+                        &*st.borrow(),
+                        renet_extented::ChatTranslationState::Ready { .. }
+                            | renet_extented::ChatTranslationState::Error(_)
+                    )
+                })
+        });
+        if all_revertable {
+            for &slot in slots {
+                if let Some(line) = self.slot_line_mut(slot) {
+                    line.translation = None;
+                }
+            }
             self.rebuild_chat(ctx);
             return;
         }
@@ -1439,7 +1457,7 @@ impl Chat {
         }
 
         if press && event.key == KEY_MOUSE_2 && ctx.gs.extented.chat_actions != 0 {
-            self.enhanced.try_open_context_menu(ctx);
+            self.enhanced.try_open_context_menu(ctx, &self.lines);
             return true;
         }
 
@@ -1869,7 +1887,13 @@ impl Component for Chat {
                                 if was_closed && chat.mode != MODE_NONE {
                                     let is_team = chat.mode == MODE_TEAM;
                                     let share = cx.gs.extented.chat_draft_share_modes != 0;
-                                    let draft = chat.enhanced.drafts.load(is_team, share).to_owned();
+                                    let now_s = time_get() as f64 / time_freq().max(1) as f64;
+                                    let reset_secs = cx.gs.extented.chat_draft_reset_secs;
+                                    let draft = chat
+                                        .enhanced
+                                        .drafts
+                                        .load(is_team, share, now_s, reset_secs)
+                                        .to_owned();
                                     chat.input.set(&draft);
                                     chat.input.set_cursor_offset(draft.len());
                                     chat.input.select_nothing();
@@ -2164,6 +2188,31 @@ impl Component for Chat {
             self.pending_chat_counter -= 1;
         }
 
+        if ctx.gs.extented.chat_save_draft != 0 && self.mode == MODE_NONE {
+            let now_s = time_get() as f64 / time_freq().max(1) as f64;
+            let reset_secs = ctx.gs.extented.chat_draft_reset_secs;
+            if let Some(expired_text) = self.enhanced.drafts.prune_expired(now_s, reset_secs)
+                && ctx.gs.extented.chat_draft_reset_notify != 0
+                && ctx.gs.extented.notify_center != 0
+            {
+                let ext = ctx.gs.extented.clone();
+                ctx.gs.notifications.push(
+                    &ext,
+                    renet_extented::NotificationRequest {
+                        category: renet_extented::NotificationCategory::ChatDraft,
+                        title: localize("Draft reset"),
+                        body: expired_text,
+                        visual: renet_extented::NotificationVisual::Icon(
+                            renet_extented::NotificationIcon::Font(renet_ui::font_icon::TRASH),
+                        ),
+                        accent_override: None,
+                        dedup_key: Some("chat_draft_state".to_owned()),
+                        duration_ms_override: None,
+                    },
+                );
+            }
+        }
+
         if self.enhanced.poll_translate_jobs() {
             self.rebuild_chat(ctx);
         }
@@ -2264,6 +2313,19 @@ impl Component for Chat {
                     None
                 };
                 {
+                    let default_tee = if ctx.gs.extented.identity_hide != 0
+                        && ctx.gs.extented.identity_hide_skin != 0
+                    {
+                        ctx.gs.default_tee_render_info.as_ref().and_then(|def| {
+                            let mut tri = def.borrow().tee_render_info;
+                            tri.custom_colored_skin = true;
+                            tri.color_body = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                            tri.color_feet = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+                            tri.valid().then_some(tri)
+                        })
+                    } else {
+                        None
+                    };
                     let mut gfx = gfx_rc.borrow_mut();
                     let mut text = text_rc.borrow_mut();
                     let (gfx, text) = (&mut *gfx, &mut *text);
@@ -2335,6 +2397,9 @@ impl Component for Chat {
                     let mut rc = ChatRenderContext {
                         cfg,
                         ext: &ctx.gs.extented,
+                        local_ids: ctx.gs.local_ids,
+                        active_dummy: ctx.dummy(),
+                        default_tee,
                         render_config: &render_config,
                         rt: rt.as_ref(),
                         now,
@@ -2529,6 +2594,13 @@ impl ChatApi for Chat {
         };
 
         if client_id >= 0 {
+            if ctx.gs.extented.identity_hide != 0
+                && ctx.gs.extented.identity_hide_messages != 0
+                && team != TEAM_WHISPER_RECV
+                && crate::gameclient::is_identity_hidden_client(ctx, client_id)
+            {
+                return;
+            }
             let local = ctx.gs.snap.local_client_id;
             let is_muted = ctx.gs.clients[client_id as usize].chat_ignore;
             let name_empty = ctx.gs.clients[client_id as usize].name.is_empty();
@@ -2824,6 +2896,7 @@ impl ChatApi for Chat {
             && highlighted
             && client_id >= 0
             && team != TEAM_WHISPER_SEND
+            && !is_mention_visible_in_floating_chat(ctx, client_id)
         {
             let author_name = if ctx.gs.extented.chat_filter != 0
                 && ctx.gs.extented.chat_filter_names != 0
@@ -2836,11 +2909,13 @@ impl ChatApi for Chat {
             } else {
                 ctx.gs.clients[client_id as usize].name.clone()
             };
+            let author_name = crate::gameclient::mask_identity_str(ctx, &author_name);
             let now_s = now as f64 / time_freq().max(1) as f64;
             let line_ref = &self.lines[self.current_line];
+            let masked_mention_text = crate::gameclient::mask_identity_str(ctx, &line_ref.text);
             ctx.gs.mention_bubbles.push(
                 author_name,
-                &line_ref.text,
+                &masked_mention_text,
                 client_id,
                 line_ref.team,
                 team == TEAM_WHISPER_RECV,
@@ -2861,9 +2936,10 @@ impl ChatApi for Chat {
             } else {
                 hsla(cfg.cl_message_color)
             };
+            let masked_fc_text = crate::gameclient::mask_identity_str(ctx, &line_ref.text);
             ctx.gs.floating_chat.push_message(
                 client_id as usize,
-                line_ref.text.clone(),
+                masked_fc_text,
                 msg_color,
                 ctx.gs.extented.floating_chat_duration,
                 ctx.gs.extented.floating_chat_max_count,
@@ -2914,10 +2990,19 @@ impl ChatApi for Chat {
             return;
         }
         if let Some(cmd_kind) = renet_extented::parse_pause_or_spec_chat_command(line) {
-            let (enabled, allow_wall_hook, allow_solid_below, notify) = (
+            let (
+                enabled,
+                allow_wall_hook,
+                allow_solid_below,
+                allow_frozen,
+                disallow_on_players,
+                notify,
+            ) = (
                 ctx.gs.extented.block_pause_in_air != 0,
                 ctx.gs.extented.block_pause_allow_wall_hook != 0,
                 ctx.gs.extented.block_pause_allow_solid_below != 0,
+                ctx.gs.extented.block_pause_allow_frozen != 0,
+                ctx.gs.extented.block_pause_disallow_on_players != 0,
                 ctx.gs.extented.block_pause_notify != 0,
             );
             let (body, glyph, dedup_key) = match cmd_kind {
@@ -2937,6 +3022,8 @@ impl ChatApi for Chat {
                 enabled,
                 allow_wall_hook,
                 allow_solid_below,
+                allow_frozen,
+                disallow_on_players,
                 notify,
                 body,
                 glyph,
@@ -2982,7 +3069,33 @@ impl ChatApi for Chat {
             let is_team = closed_mode == MODE_TEAM;
             let share = ctx.gs.extented.chat_draft_share_modes != 0;
             let draft = self.input.string().to_owned();
-            self.enhanced.drafts.save(is_team, share, draft);
+            let now_s = time_get() as f64 / time_freq().max(1) as f64;
+            let has_text = !draft.trim().is_empty();
+            self.enhanced
+                .drafts
+                .save(is_team, share, draft.clone(), now_s);
+            if has_text
+                && ctx.gs.extented.chat_draft_saved_notify != 0
+                && ctx.gs.extented.notify_center != 0
+            {
+                let ext = ctx.gs.extented.clone();
+                ctx.gs.notifications.push(
+                    &ext,
+                    renet_extented::NotificationRequest {
+                        category: renet_extented::NotificationCategory::ChatDraft,
+                        title: localize("Draft saved"),
+                        body: draft,
+                        visual: renet_extented::NotificationVisual::Icon(
+                            renet_extented::NotificationIcon::Font(
+                                renet_ui::font_icon::PEN_TO_SQUARE,
+                            ),
+                        ),
+                        accent_override: None,
+                        dedup_key: Some("chat_draft_state".to_owned()),
+                        duration_ms_override: None,
+                    },
+                );
+            }
             self.history_entry = None;
             self.editing_new_line = true;
         } else if ctx.config().cl_chat_reset != 0 {
@@ -2994,7 +3107,62 @@ impl ChatApi for Chat {
     }
 }
 
-fn local_air_block_state(ctx: &mut Ctx<'_>, check_solid_below: bool) -> Option<(bool, bool, bool)> {
+fn is_mention_visible_in_floating_chat(ctx: &mut Ctx<'_>, client_id: i32) -> bool {
+    let cid = client_id as usize;
+    let Some(info) = ctx.gs.snap.player_infos.get(cid).copied().flatten() else {
+        return false;
+    };
+    let is_local = info.local != 0;
+    let active_char = ctx.gs.snap.characters.get(cid).is_some_and(|c| c.active);
+    let (pos, base_alpha) = if active_char {
+        (ctx.gs.clients[cid].render_pos, 1.0)
+    } else if ctx
+        .gs
+        .clients
+        .get(cid)
+        .is_some_and(|c| c.spec_char_present)
+    {
+        (ctx.gs.clients[cid].spec_char, 0.4)
+    } else {
+        return false;
+    };
+    let cfg = ctx.client.config();
+    let other_team = crate::gameclient::is_other_team(ctx.gs, client_id);
+    let bubble_alpha = base_alpha
+        * if other_team {
+            cfg.cl_show_others_alpha as f32 / 100.0
+        } else {
+            1.0
+        };
+    let nameplate_offset = cfg.cl_nameplates_offset as f32;
+    let ext = &ctx.gs.extented;
+    let bubble_anchor = [
+        pos.x,
+        pos.y - nameplate_offset - 28.0 - ext.floating_chat_offset_y.clamp(0, 60) as f32,
+    ];
+    let cam = ctx.comps.camera();
+    let (cam_center, cam_zoom) = (cam.center, cam.zoom);
+    let aspect = ctx.media.graphics.borrow().screen_aspect();
+    let (view_w, view_h) = renet_graphics::screen::calc_screen_params(aspect, cam_zoom);
+    let vp_min = [cam_center.x - view_w * 0.5, cam_center.y - view_h * 0.5];
+    let vp_max = [cam_center.x + view_w * 0.5, cam_center.y + view_h * 0.5];
+    renet_extented::should_suppress_mention_for_floating_chat(
+        ext.mention_bubbles_hide_in_floating_chat != 0,
+        ext.floating_chat != 0,
+        ext.floating_chat_self != 0,
+        is_local,
+        true,
+        bubble_alpha,
+        bubble_anchor,
+        vp_min,
+        vp_max,
+    )
+}
+
+fn local_air_block_state(
+    ctx: &mut Ctx<'_>,
+    check_solid_below: bool,
+) -> Option<(bool, bool, bool, bool, bool)> {
     if ctx.client.state() != ClientState::Online {
         return None;
     }
@@ -3007,6 +3175,20 @@ fn local_air_block_state(ctx: &mut Ctx<'_>, check_solid_below: bool) -> Option<(
         return None;
     }
 
+    let is_predicting = crate::gameclient::predict(ctx);
+    let frozen = {
+        let c = &ctx.gs.clients[idx];
+        let ch = &ctx.gs.snap.characters[idx];
+        if is_predicting {
+            c.predicted.freeze_end != 0 || c.deep_frozen
+        } else {
+            c.freeze_end != 0
+                || c.deep_frozen
+                || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+        }
+    };
+
+    let dummy = ctx.dummy();
     let gc = crate::prediction::game_config(ctx.client.config());
     let gs = &mut *ctx.gs;
     let (eid, hooked_wall, pos) = if let (Some(eid), Some(chr)) = (
@@ -3036,10 +3218,76 @@ fn local_air_block_state(ctx: &mut Ctx<'_>, check_solid_below: bool) -> Option<(
     } else {
         gs.collision.is_on_ground(pos, 28.0)
     };
+    let on_players = if grounded {
+        false
+    } else if let Some(me_chr) = gs.predicted_world.character(local_id) {
+        let me_super = me_chr.core.super_;
+        let me_solo = me_chr.core.solo;
+        let me_cd = me_chr.core.collision_disabled;
+        let pcol = me_chr.core.tuning.player_collision.as_bool();
+        let others: Vec<renet_game::vmath::Vec2> = (0..renet_protocol::system::MAX_CLIENTS as i32)
+            .filter(|&cid| cid != local_id)
+            .filter_map(|cid| {
+                if !gs.teams.can_collide(local_id, cid) {
+                    return None;
+                }
+                if let Some(o) = gs.predicted_world.character(cid) {
+                    if !(me_super || o.core.super_) && (me_solo || o.core.solo) {
+                        return None;
+                    }
+                    let can_collide = (me_super || o.core.super_)
+                        || (!me_cd && !o.core.collision_disabled && pcol);
+                    can_collide.then_some(o.core.pos)
+                } else {
+                    let sc = gs.snap.characters.get(cid as usize)?;
+                    if !sc.active {
+                        return None;
+                    }
+                    let c = &gs.clients[cid as usize];
+                    if !(me_super || c.super_) && (me_solo || c.solo) {
+                        return None;
+                    }
+                    let can_collide = (me_super || c.super_)
+                        || (!me_cd && !c.collision_disabled && pcol);
+                    can_collide.then_some(renet_game::vmath::Vec2::new(
+                        sc.cur.character_core.x as f32,
+                        sc.cur.character_core.y as f32,
+                    ))
+                }
+            })
+            .collect();
+        renet_extented::is_standing_on_players(pos, &others)
+    } else {
+        let pcol = gs.tuning[dummy].player_collision.as_bool();
+        let me_c = &gs.clients[idx];
+        let others: Vec<renet_game::vmath::Vec2> = (0..renet_protocol::system::MAX_CLIENTS as i32)
+            .filter(|&cid| cid != local_id)
+            .filter_map(|cid| {
+                if !gs.teams.can_collide(local_id, cid) {
+                    return None;
+                }
+                let sc = gs.snap.characters.get(cid as usize)?;
+                if !sc.active {
+                    return None;
+                }
+                let oc = &gs.clients[cid as usize];
+                if !(me_c.super_ || oc.super_) && (me_c.solo || oc.solo) {
+                    return None;
+                }
+                let can_collide = (me_c.super_ || oc.super_)
+                    || (!me_c.collision_disabled && !oc.collision_disabled && pcol);
+                can_collide.then_some(renet_game::vmath::Vec2::new(
+                    sc.cur.character_core.x as f32,
+                    sc.cur.character_core.y as f32,
+                ))
+            })
+            .collect();
+        renet_extented::is_standing_on_players(pos, &others)
+    };
     let solid_below = check_solid_below
         && !grounded
         && renet_extented::has_solid_surface_below(&gs.collision, pos);
-    Some((grounded, hooked_wall, solid_below))
+    Some((grounded, hooked_wall, solid_below, frozen, on_players))
 }
 
 impl Chat {
@@ -3049,6 +3297,8 @@ impl Chat {
         enabled: bool,
         allow_wall_hook: bool,
         allow_solid_below: bool,
+        allow_frozen: bool,
+        disallow_on_players: bool,
         notify: bool,
         body: &str,
         glyph: &'static str,
@@ -3057,7 +3307,7 @@ impl Chat {
         if !enabled {
             return false;
         }
-        let Some((grounded, hooked_wall, solid_below)) =
+        let Some((grounded, hooked_wall, solid_below, frozen, on_players)) =
             local_air_block_state(ctx, allow_solid_below)
         else {
             return false;
@@ -3066,9 +3316,13 @@ impl Chat {
             enabled,
             allow_wall_hook,
             allow_solid_below,
+            allow_frozen,
+            disallow_on_players,
             grounded,
             hooked_wall,
             solid_below,
+            frozen,
+            on_players,
         ) {
             return false;
         }
@@ -3113,6 +3367,9 @@ struct LinePrepareParams<'a> {
 struct ChatRenderContext<'a> {
     cfg: &'a renet_console::Config,
     ext: &'a renet_extented::ExtentedConfig,
+    local_ids: [i32; 2],
+    active_dummy: usize,
+    default_tee: Option<renet_render::render_tools::TeeRenderInfo>,
     render_config: &'a renet_render::RenderConfig,
     rt: Option<&'a renet_render::render_tools::RenderTools>,
     now: i64,
@@ -3247,8 +3504,8 @@ fn prepare_single_chat_line(
         &line.name,
         line_text,
     );
-    let display_name = clean_name.to_owned();
-    let line_text = clean_text.to_owned();
+    let display_name = crate::gameclient::mask_identity_str(ctx, clean_name);
+    let line_text = crate::gameclient::mask_identity_str(ctx, clean_text);
     let body_mode = resolve_line_body_mode(line, &line_text, streamer_redacted);
     let top_copy_text = match &body_mode {
         LineBodyMode::Translated { text: tr, .. } => tr.as_str(),
@@ -3501,6 +3758,18 @@ fn render_single_chat_line(
     accent_stripes: &mut Vec<ChatAccentStripeItem>,
     rc: &ChatRenderContext<'_>,
 ) -> bool {
+    if rc.ext.identity_hide != 0
+        && rc.ext.identity_hide_messages != 0
+        && line.team_number != TEAM_WHISPER_RECV
+        && renet_extented::is_identity_hidden_client(
+            rc.ext,
+            line.client_id,
+            rc.local_ids,
+            rc.active_dummy,
+        )
+    {
+        return true;
+    }
     let bubble_h = line.y_offset[rc.offset_type];
     let mut blend = if !rc.scroll_active && rc.now > line.time + 14 * time_freq() && rc.show_older {
         rc.expand_factor
@@ -3619,7 +3888,18 @@ fn render_single_chat_line(
         if rc.cfg.cl_chat_old == 0
             && let (Some(info), Some(rt)) = (&line.managed_tee_render_info, rc.rt)
         {
-            let mut tee_render_info = info.borrow().tee_render_info.clone();
+            let mut tee_render_info = if let Some(def) = &rc.default_tee
+                && renet_extented::is_identity_hidden_client(
+                    rc.ext,
+                    line.client_id,
+                    rc.local_ids,
+                    rc.active_dummy,
+                )
+            {
+                *def
+            } else {
+                info.borrow().tee_render_info.clone()
+            };
             let tee_size = Chat::message_tee_size(rc.cfg) as i32 as f32;
             tee_render_info.size = tee_size;
             let row_height = rc.font_size + rc.real_msg_padding_y;

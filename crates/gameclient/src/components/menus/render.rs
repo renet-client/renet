@@ -844,7 +844,11 @@ impl Menus {
                 extra_text = localize(
                     "Your nickname '%s' is already used (%d points). Do you still want to use it?",
                 )
-                .replacen("%s", ctx.client.player_name(), 1)
+                .replacen(
+                    "%s",
+                    &crate::gameclient::mask_identity_str(ctx, ctx.client.player_name()),
+                    1,
+                )
                 .replacen("%d", &ctx.client.points().to_string(), 1);
                 top_align = true;
             } else {

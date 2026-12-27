@@ -1336,6 +1336,15 @@ impl Players {
             }
         }
 
+        let tee_emote = if ctx.gs.extented.identity_hide != 0
+            && ctx.gs.extented.identity_hide_extras != 0
+            && crate::gameclient::is_identity_hidden_client(ctx, client_id)
+        {
+            renet_protocol::game::EMOTE_NORMAL
+        } else {
+            player.emote
+        };
+
         let config = crate::components::map_layers::render_config(ctx);
         {
             let rt = ctx.media.render_tools.borrow();
@@ -1360,7 +1369,7 @@ impl Players {
                     &config,
                     &state,
                     &render_info,
-                    player.emote,
+                    tee_emote,
                     gv(dir),
                     gv(shadow_position),
                     cfg.cl_unpredicted_shadow_alpha as f32 / 100.0,
@@ -1372,7 +1381,7 @@ impl Players {
                 &config,
                 &state,
                 &render_info,
-                player.emote,
+                tee_emote,
                 gv(dir),
                 gv(position),
                 alpha,
@@ -1410,8 +1419,11 @@ impl Players {
         let cd = &ctx.gs.clients[client_id as usize];
         let mut gfx = ctx.media.graphics.borrow_mut();
         let quad_offset_to_emoticon = NUM_WEAPONS * 2 + 2 + 2;
-        let hide_chat_emote = ctx.gs.extented.floating_chat != 0
-            && ctx.gs.extented.floating_chat_replace_emote != 0;
+        let hide_chat_emote = (ctx.gs.extented.floating_chat != 0
+            && ctx.gs.extented.floating_chat_replace_emote != 0)
+            || (ctx.gs.extented.identity_hide != 0
+                && ctx.gs.extented.identity_hide_extras != 0
+                && crate::gameclient::is_identity_hidden_client(ctx, client_id));
         if player.player_flags & PLAYERFLAG_CHATTING != 0 && !cd.afk && !hide_chat_emote {
             let cur_emoticon = SPRITE_DOTDOT - SPRITE_OOP;
             gfx.texture_set(ctx.gs.emoticons_skin.sprite_emoticons[cur_emoticon as usize]);
@@ -1586,6 +1598,7 @@ impl Component for Players {
 
         self.ninja_tee_render_info = Some(Self::create_tee_render_info(ctx, "x_ninja"));
         self.spectator_tee_render_info = Some(Self::create_tee_render_info(ctx, "x_spec"));
+        ctx.gs.default_tee_render_info = Some(Self::create_tee_render_info(ctx, "default"));
     }
 
     fn on_render(&mut self, ctx: &mut Ctx<'_>) {
@@ -1691,6 +1704,7 @@ impl Component for Players {
                         renet_extented::apply_frozen_skin_filter(*part_color, filter, intensity, tint, time_s);
                 }
             }
+            crate::gameclient::apply_identity_hide_tee(ctx, i as i32, &mut ri);
             render_infos.push(ri);
         }
 
@@ -1846,10 +1860,73 @@ impl Component for Players {
                 0.0,
             );
         }
+
+        self.render_pet(ctx);
     }
 }
 
 impl Players {
+    fn render_pet(&self, ctx: &mut Ctx<'_>) {
+        if ctx.gs.extented.pet_show <= 0 {
+            ctx.gs.pet_state.reset();
+            return;
+        }
+        let dummy = ctx.dummy();
+        let player_id = ctx.gs.local_ids[dummy];
+        if player_id < 0 {
+            return;
+        }
+        let idx = player_id as usize;
+        let player_active = ctx.gs.snap.characters[idx].active
+            && ctx.gs.clients[idx].active
+            && ctx.gs.clients[idx].team != renet_protocol::game::TEAM_SPECTATORS;
+        let now_s =
+            ctx.client.game_tick(dummy) as f32 / ctx.client.game_tick_speed().max(1) as f32;
+        let input = renet_extented::PetInput {
+            active: player_active,
+            player_pos: ctx.gs.clients[idx].render_pos,
+            dt_s: ctx.client.render_frame_time(),
+            now_s,
+            size_pct: ctx.gs.extented.pet_size,
+            alpha_pct: ctx.gs.extented.pet_alpha,
+            spec_active: ctx.gs.snap.spec_info.active,
+            camera_center: ctx.comps.camera().center,
+            mouse_pos: ctx.comps.controls().mouse_pos[dummy],
+            player_emote: ctx.gs.clients[idx].render_cur.emote,
+        };
+        let Some(frame) = ctx.gs.pet_state.update(input) else {
+            return;
+        };
+
+        let cfg = ctx.config().clone();
+        let skin_name = if ctx.gs.extented.pet_skin.trim().is_empty() {
+            renet_extented::DEFAULT_PET_SKIN
+        } else {
+            ctx.gs.extented.pet_skin.trim()
+        };
+        let skin = ctx.comps.skins().find(&cfg, skin_name);
+        let mut tee = TeeRenderInfo::default();
+        tee.apply(&skin);
+        tee.size = frame.size;
+        tee.got_air_jump = frame.got_air_jump;
+
+        let render_cfg = crate::components::map_layers::render_config(ctx);
+        let rt = ctx.media.render_tools.borrow();
+        let Some(rt) = rt.as_ref() else {
+            return;
+        };
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        rt.render_tee(
+            &mut gfx,
+            &render_cfg,
+            &AnimState::idle(),
+            &tee,
+            frame.emote,
+            gv(frame.dir),
+            gv(frame.position),
+            frame.alpha,
+        );
+    }
     fn client_frozen_fire_and_wanted(&self, ctx: &Ctx<'_>, client_id: i32) -> (i32, i32) {
         let ci = client_id as usize;
         let is_local_0 = client_id == ctx.gs.local_ids[0];

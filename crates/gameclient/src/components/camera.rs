@@ -79,6 +79,7 @@ pub struct Camera {
     dynamic_fov: renet_extented::DynamicFovZoom,
     freeview_smoothing: renet_extented::FreeviewCameraSmoothing,
     spectator_transition: renet_extented::SpectatorTransitionState,
+    death_transition: renet_extented::DeathTransitionState,
     zoom_smoothing_is_reset: bool,
     smooth_zoom_mode: bool,
     smooth_zoom_value: i32,
@@ -134,6 +135,7 @@ impl Default for Camera {
             dynamic_fov: renet_extented::DynamicFovZoom::default(),
             freeview_smoothing: renet_extented::FreeviewCameraSmoothing::default(),
             spectator_transition: renet_extented::SpectatorTransitionState::default(),
+            death_transition: renet_extented::DeathTransitionState::default(),
             zoom_smoothing_is_reset: false,
             smooth_zoom_mode: false,
             smooth_zoom_value: 80,
@@ -183,6 +185,8 @@ pub struct CameraEnv {
     pub render_frame_time: f32,
     pub cursor_target: Vec2,
     pub local_character_pos: Vec2,
+    pub local_alive: bool,
+    pub local_death_seq: u64,
     pub dummy: usize,
     pub client_state_id: i32,
     pub demo_paused: bool,
@@ -243,6 +247,18 @@ impl CameraEnv {
             render_frame_time: ctx.client.render_frame_time(),
             cursor_target: ctx.gs.cursor_info.target(),
             local_character_pos: ctx.gs.local_character_pos,
+            local_alive: {
+                let d = ctx.dummy();
+                let lid = ctx.gs.local_ids[d];
+                lid >= 0
+                    && ctx
+                        .gs
+                        .snap
+                        .characters
+                        .get(lid as usize)
+                        .is_some_and(|c| c.active)
+            },
+            local_death_seq: ctx.gs.local_death_seq[ctx.dummy()],
             dummy: ctx.dummy(),
             client_state_id: state_enum as i32,
             demo_paused: demo_info.0,
@@ -834,6 +850,35 @@ impl Camera {
 
         let spec_id = env.spec_id;
 
+        if ext.smooth_death_transition != 0 {
+            let death_snap = renet_extented::DeathTransitionSnapshot {
+                valid_state: true,
+                spec_active: env.spec_active,
+                local_alive: env.local_alive,
+                death_seq: env.local_death_seq,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+                demo_paused: env.demo_paused,
+                demo_speed: env.demo_speed,
+                demo_tick: env.demo_tick,
+                tick_speed: env.tick_speed,
+            };
+            let (next_center, active) = self.death_transition.update(
+                true,
+                ext.smooth_death_transition_smoothness,
+                death_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.death_transition.reset();
+        }
+
         if ext.smooth_spec_transition != 0 {
             self.camera_smoothing = false;
             let trans_snap = renet_extented::SpectatorTransitionSnapshot {
@@ -934,6 +979,7 @@ impl Camera {
         self.dynamic_fov.reset();
         self.freeview_smoothing.reset();
         self.spectator_transition.reset();
+        self.death_transition.reset();
         self.zoom_smoothing_is_reset = false;
 
         self.zoom = Self::zoom_steps_to_value((cfg.cl_default_zoom - 10) as f32);
@@ -1195,6 +1241,8 @@ impl Component for Camera {
 
     fn on_state_change(&mut self, _ctx: &mut Ctx<'_>, _new: ClientState, _old: ClientState) {
         self.freeview_smoothing.reset();
+        self.spectator_transition.reset();
+        self.death_transition.reset();
         self.drift.reset();
         self.dynamic_fov.reset();
     }

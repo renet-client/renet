@@ -6,12 +6,13 @@ use renet_engine::storage::{IOFLAG_WRITE, Storage, TYPE_ALL, TYPE_SAVE};
 
 use crate::commands::EXTENTED_COMMANDS;
 use crate::features::{
-    DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT,
-    DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR, DEFAULT_INFO_PANEL_LABEL_COLOR,
-    DEFAULT_INFO_PANEL_ORDER, DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_JUMP_HEIGHT_COLOR,
-    DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,
-    DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_NOTIFY_BG_COLOR, DEFAULT_NOTIFY_TEXT_COLOR,
-    DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET, normalize_info_panel_order,
+    DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT, DEFAULT_AUTO_VOTE_FAR_TEXT,
+    DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR,
+    DEFAULT_INFO_PANEL_LABEL_COLOR, DEFAULT_INFO_PANEL_ORDER, DEFAULT_INFO_PANEL_TEXT_COLOR,
+    DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT,
+    DEFAULT_LAST_NOTIFY_TEXT_COLOR, DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_NOTIFY_BG_COLOR,
+    DEFAULT_NOTIFY_TEXT_COLOR, DEFAULT_PET_SKIN, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
+    MAX_PROFILES, ProfileEntry, normalize_info_panel_order, parse_profile_entry,
 };
 
 pub const EXTENTED_CONFIG_FILE: &str = "settings_extented.cfg";
@@ -34,6 +35,30 @@ pub const DEFAULT_HOOK_WHEEL_URGENT_COLOR: u32 = (0 << 16) | (255 << 8) | 159;
 pub const DEFAULT_FREEZE_TIMER_SAFE_COLOR: u32 = (85 << 16) | (235 << 8) | 160;
 pub const DEFAULT_FREEZE_TIMER_WARN_COLOR: u32 = (22 << 16) | (245 << 8) | 150;
 pub const DEFAULT_FREEZE_TIMER_DANGER_COLOR: u32 = (0 << 16) | (245 << 8) | 150;
+
+pub const UI_SOUND_NONE: i32 = 0;
+pub const UI_SOUND_HOVER: i32 = 1;
+pub const UI_SOUND_ACTIVATE: i32 = 2;
+pub const UI_SOUND_ADJUST: i32 = 3;
+pub const UI_SOUND_OPEN: i32 = 4;
+pub const UI_SOUND_CLOSE: i32 = 5;
+pub const UI_SOUND_ENABLE: i32 = 6;
+pub const UI_SOUND_DISABLE: i32 = 7;
+pub const UI_SOUND_FOCUS: i32 = 8;
+pub const UI_SOUND_TAB: i32 = 9;
+pub const UI_SOUND_MAX_INDEX: i32 = 9;
+pub const UI_SOUND_CHOICE_NAMES: [&str; 10] = [
+    "No sound",
+    "hover",
+    "activate",
+    "adjust",
+    "open",
+    "close",
+    "enable",
+    "disable",
+    "focus",
+    "tab",
+];
 
 /// Single slot entry stored inside the Bind Wheel (`bindwheel "<name>" "<cmd>" [color]`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,6 +159,9 @@ pub struct ExtentedConfig {
     pub chat_show_layout: i32,
     pub chat_save_draft: i32,
     pub chat_draft_share_modes: i32,
+    pub chat_draft_reset_secs: i32,
+    pub chat_draft_saved_notify: i32,
+    pub chat_draft_reset_notify: i32,
     pub chat_scroll: i32,
     pub chat_scrollbar_side: i32,
     pub chat_anim_open: i32,
@@ -327,8 +355,21 @@ pub struct ExtentedConfig {
     pub menu_anim_hover: i32,
     pub menu_anim_settings: i32,
     pub menu_anim_other: i32,
+    pub menu_ui_sounds: i32,
+    pub menu_ui_sound_hover: i32,
+    pub menu_ui_sound_button: i32,
+    pub menu_ui_sound_checkbox: i32,
+    pub menu_ui_sound_slider: i32,
+    pub menu_ui_sound_open: i32,
+    pub menu_ui_sound_close: i32,
+    pub menu_ui_sound_focus: i32,
+    pub menu_ui_sound_tab: i32,
     pub unpause_on_move: i32,
+    pub unpause_on_move_only_frozen: i32,
     pub close_chat_on_move: i32,
+    pub close_chat_on_move_only_frozen: i32,
+    pub close_menu_on_move: i32,
+    pub close_menu_on_move_only_frozen: i32,
     pub camera_drift: i32,
     pub camera_drift_amount: i32,
     pub camera_drift_smoothness: i32,
@@ -340,6 +381,8 @@ pub struct ExtentedConfig {
     pub cinematic_camera_smoothness: i32,
     pub smooth_spec_transition: i32,
     pub smooth_spec_transition_smoothness: i32,
+    pub smooth_death_transition: i32,
+    pub smooth_death_transition_smoothness: i32,
     pub smooth_zoom: i32,
     pub smooth_zoom_smoothness: i32,
     pub zoom_instant_reverse: i32,
@@ -363,6 +406,7 @@ pub struct ExtentedConfig {
     pub mention_bubbles_x: i32,
     pub mention_bubbles_y: i32,
     pub mention_bubbles_duration: i32,
+    pub mention_bubbles_hide_in_floating_chat: i32,
     pub scoreboard_show_muted: i32,
     pub chat_log_muted: i32,
     pub chat_filter: i32,
@@ -397,10 +441,14 @@ pub struct ExtentedConfig {
     pub block_pause_in_air: i32,
     pub block_pause_allow_wall_hook: i32,
     pub block_pause_allow_solid_below: i32,
+    pub block_pause_allow_frozen: i32,
+    pub block_pause_disallow_on_players: i32,
     pub block_pause_notify: i32,
     pub block_chat_in_air: i32,
     pub block_chat_allow_wall_hook: i32,
     pub block_chat_allow_solid_below: i32,
+    pub block_chat_allow_frozen: i32,
+    pub block_chat_disallow_on_players: i32,
     pub block_chat_notify: i32,
     pub frozen_hammer_icon: i32,
     pub frozen_hammer_scope: i32,
@@ -431,6 +479,33 @@ pub struct ExtentedConfig {
     pub freeze_timer_safe_color: u32,
     pub freeze_timer_warn_color: u32,
     pub freeze_timer_danger_color: u32,
+    pub profile_skin: i32,
+    pub profile_colors: i32,
+    pub profile_emote: i32,
+    pub profile_name: i32,
+    pub profile_clan: i32,
+    pub profile_flag: i32,
+    pub profile_overwrite_clan_with_empty: i32,
+    pub profiles: Vec<ProfileEntry>,
+    pub pet_show: i32,
+    pub pet_skin: String,
+    pub pet_size: i32,
+    pub pet_alpha: i32,
+    pub freeze_kill: i32,
+    pub freeze_kill_on_ground: i32,
+    pub nameplate_finish_flag: i32,
+    pub nameplate_spec_dim: i32,
+    pub identity_hide: i32,
+    pub identity_hide_dummy: i32,
+    pub identity_hide_name: i32,
+    pub identity_hide_alias: String,
+    pub identity_hide_skin: i32,
+    pub identity_hide_messages: i32,
+    pub identity_hide_extras: i32,
+    pub auto_vote_far: i32,
+    pub auto_vote_far_time: i32,
+    pub auto_vote_far_tag: i32,
+    pub auto_vote_far_text: String,
     pub extented_binds: Vec<(String, String)>,
 }
 
@@ -525,6 +600,9 @@ impl Default for ExtentedConfig {
             chat_show_layout: 0,
             chat_save_draft: 0,
             chat_draft_share_modes: 0,
+            chat_draft_reset_secs: 300,
+            chat_draft_saved_notify: 0,
+            chat_draft_reset_notify: 0,
             chat_scroll: 0,
             chat_scrollbar_side: 1,
             chat_anim_open: 0,
@@ -718,8 +796,21 @@ impl Default for ExtentedConfig {
             menu_anim_hover: 0,
             menu_anim_settings: 0,
             menu_anim_other: 0,
+            menu_ui_sounds: 0,
+            menu_ui_sound_hover: UI_SOUND_HOVER,
+            menu_ui_sound_button: UI_SOUND_ACTIVATE,
+            menu_ui_sound_checkbox: UI_SOUND_ACTIVATE,
+            menu_ui_sound_slider: UI_SOUND_ADJUST,
+            menu_ui_sound_open: UI_SOUND_OPEN,
+            menu_ui_sound_close: UI_SOUND_CLOSE,
+            menu_ui_sound_focus: UI_SOUND_FOCUS,
+            menu_ui_sound_tab: UI_SOUND_TAB,
             unpause_on_move: 0,
+            unpause_on_move_only_frozen: 0,
             close_chat_on_move: 0,
+            close_chat_on_move_only_frozen: 0,
+            close_menu_on_move: 0,
+            close_menu_on_move_only_frozen: 0,
             camera_drift: 0,
             camera_drift_amount: 50,
             camera_drift_smoothness: 80,
@@ -731,6 +822,8 @@ impl Default for ExtentedConfig {
             cinematic_camera_smoothness: 80,
             smooth_spec_transition: 0,
             smooth_spec_transition_smoothness: 65,
+            smooth_death_transition: 0,
+            smooth_death_transition_smoothness: 50,
             smooth_zoom: 0,
             smooth_zoom_smoothness: 80,
             zoom_instant_reverse: 1,
@@ -754,6 +847,7 @@ impl Default for ExtentedConfig {
             mention_bubbles_x: 50,
             mention_bubbles_y: 75,
             mention_bubbles_duration: 4,
+            mention_bubbles_hide_in_floating_chat: 1,
             scoreboard_show_muted: 0,
             chat_log_muted: 0,
             chat_filter: 0,
@@ -788,10 +882,14 @@ impl Default for ExtentedConfig {
             block_pause_in_air: 0,
             block_pause_allow_wall_hook: 0,
             block_pause_allow_solid_below: 0,
+            block_pause_allow_frozen: 0,
+            block_pause_disallow_on_players: 0,
             block_pause_notify: 0,
             block_chat_in_air: 0,
             block_chat_allow_wall_hook: 0,
             block_chat_allow_solid_below: 0,
+            block_chat_allow_frozen: 0,
+            block_chat_disallow_on_players: 0,
             block_chat_notify: 0,
             frozen_hammer_icon: 0,
             frozen_hammer_scope: 0,
@@ -822,6 +920,33 @@ impl Default for ExtentedConfig {
             freeze_timer_safe_color: DEFAULT_FREEZE_TIMER_SAFE_COLOR,
             freeze_timer_warn_color: DEFAULT_FREEZE_TIMER_WARN_COLOR,
             freeze_timer_danger_color: DEFAULT_FREEZE_TIMER_DANGER_COLOR,
+            profile_skin: 1,
+            profile_colors: 1,
+            profile_emote: 1,
+            profile_name: 0,
+            profile_clan: 0,
+            profile_flag: 0,
+            profile_overwrite_clan_with_empty: 0,
+            profiles: Vec::new(),
+            pet_show: 0,
+            pet_skin: DEFAULT_PET_SKIN.to_owned(),
+            pet_size: 60,
+            pet_alpha: 90,
+            freeze_kill: 0,
+            freeze_kill_on_ground: 0,
+            nameplate_finish_flag: 0,
+            nameplate_spec_dim: 0,
+            identity_hide: 0,
+            identity_hide_dummy: 0,
+            identity_hide_name: 1,
+            identity_hide_alias: DEFAULT_IDENTITY_HIDE_ALIAS.to_owned(),
+            identity_hide_skin: 1,
+            identity_hide_messages: 1,
+            identity_hide_extras: 1,
+            auto_vote_far: 0,
+            auto_vote_far_time: 10,
+            auto_vote_far_tag: 1,
+            auto_vote_far_text: DEFAULT_AUTO_VOTE_FAR_TEXT.to_owned(),
             extented_binds: Vec::new(),
         }
     }
@@ -897,6 +1022,13 @@ impl ExtentedConfig {
                 && self.bindwheel_binds.len() < MAX_BINDWHEEL_BINDS
             {
                 self.bindwheel_binds.push(entry);
+                continue;
+            }
+            if key == "add_profile"
+                && let Some(entry) = parse_profile_entry(rest, parse_quoted_token)
+                && self.profiles.len() < MAX_PROFILES
+            {
+                self.profiles.push(entry);
                 continue;
             }
             let _ = self.apply_key_value(key, rest);
@@ -1088,6 +1220,15 @@ impl ExtentedConfig {
             }
             "re_chat_draft_share_modes" => {
                 self.chat_draft_share_modes = i32::from(val != 0);
+            }
+            "re_chat_draft_reset_secs" => {
+                self.chat_draft_reset_secs = val.clamp(0, 3600);
+            }
+            "re_chat_draft_saved_notify" => {
+                self.chat_draft_saved_notify = i32::from(val != 0);
+            }
+            "re_chat_draft_reset_notify" => {
+                self.chat_draft_reset_notify = i32::from(val != 0);
             }
             "re_chat_scroll" => {
                 self.chat_scroll = i32::from(val != 0);
@@ -1309,8 +1450,27 @@ impl ExtentedConfig {
             "re_menu_anim_hover" => self.menu_anim_hover = i32::from(val != 0),
             "re_menu_anim_settings" => self.menu_anim_settings = i32::from(val != 0),
             "re_menu_anim_other" => self.menu_anim_other = i32::from(val != 0),
+            "re_menu_ui_sounds" => self.menu_ui_sounds = i32::from(val != 0),
+            "re_menu_ui_sound_hover" => self.menu_ui_sound_hover = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_button" => self.menu_ui_sound_button = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_checkbox" => self.menu_ui_sound_checkbox = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_slider" => self.menu_ui_sound_slider = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_open" => self.menu_ui_sound_open = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_close" => self.menu_ui_sound_close = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_focus" => self.menu_ui_sound_focus = val.clamp(0, UI_SOUND_MAX_INDEX),
+            "re_menu_ui_sound_tab" => self.menu_ui_sound_tab = val.clamp(0, UI_SOUND_MAX_INDEX),
             "re_unpause_on_move" => self.unpause_on_move = i32::from(val != 0),
+            "re_unpause_on_move_only_frozen" => {
+                self.unpause_on_move_only_frozen = i32::from(val != 0);
+            }
             "re_close_chat_on_move" => self.close_chat_on_move = i32::from(val != 0),
+            "re_close_chat_on_move_only_frozen" => {
+                self.close_chat_on_move_only_frozen = i32::from(val != 0);
+            }
+            "re_close_menu_on_move" => self.close_menu_on_move = i32::from(val != 0),
+            "re_close_menu_on_move_only_frozen" => {
+                self.close_menu_on_move_only_frozen = i32::from(val != 0);
+            }
             "re_camera_drift" => self.camera_drift = i32::from(val != 0),
             "re_camera_drift_amount" => self.camera_drift_amount = val.clamp(0, 200),
             "re_camera_drift_smoothness" => self.camera_drift_smoothness = val.clamp(0, 100),
@@ -1327,6 +1487,12 @@ impl ExtentedConfig {
             }
             "re_smooth_spec_transition_smoothness" => {
                 self.smooth_spec_transition_smoothness = val.clamp(10, 100);
+            }
+            "re_smooth_death_transition" => {
+                self.smooth_death_transition = i32::from(val != 0);
+            }
+            "re_smooth_death_transition_smoothness" => {
+                self.smooth_death_transition_smoothness = val.clamp(10, 100);
             }
             "re_smooth_zoom" => self.smooth_zoom = i32::from(val != 0),
             "re_smooth_zoom_smoothness" => {
@@ -1357,6 +1523,9 @@ impl ExtentedConfig {
             "re_mention_bubbles_x" => self.mention_bubbles_x = val.clamp(0, 100),
             "re_mention_bubbles_y" => self.mention_bubbles_y = val.clamp(0, 100),
             "re_mention_bubbles_duration" => self.mention_bubbles_duration = val.clamp(1, 15),
+            "re_mention_bubbles_hide_in_floating_chat" => {
+                self.mention_bubbles_hide_in_floating_chat = i32::from(val != 0);
+            }
             "re_scoreboard_show_muted" => self.scoreboard_show_muted = i32::from(val != 0),
             "re_chat_log_muted" => self.chat_log_muted = i32::from(val != 0),
             "re_chat_filter" => self.chat_filter = i32::from(val != 0),
@@ -1395,6 +1564,12 @@ impl ExtentedConfig {
             "re_block_pause_allow_solid_below" => {
                 self.block_pause_allow_solid_below = i32::from(val != 0);
             }
+            "re_block_pause_allow_frozen" => {
+                self.block_pause_allow_frozen = i32::from(val != 0);
+            }
+            "re_block_pause_disallow_on_players" => {
+                self.block_pause_disallow_on_players = i32::from(val != 0);
+            }
             "re_block_pause_notify" => self.block_pause_notify = i32::from(val != 0),
             "re_block_chat_in_air" => self.block_chat_in_air = i32::from(val != 0),
             "re_block_chat_allow_wall_hook" => {
@@ -1402,6 +1577,12 @@ impl ExtentedConfig {
             }
             "re_block_chat_allow_solid_below" => {
                 self.block_chat_allow_solid_below = i32::from(val != 0);
+            }
+            "re_block_chat_allow_frozen" => {
+                self.block_chat_allow_frozen = i32::from(val != 0);
+            }
+            "re_block_chat_disallow_on_players" => {
+                self.block_chat_disallow_on_players = i32::from(val != 0);
             }
             "re_block_chat_notify" => self.block_chat_notify = i32::from(val != 0),
             "re_frozen_hammer_icon" => self.frozen_hammer_icon = i32::from(val != 0),
@@ -1428,6 +1609,31 @@ impl ExtentedConfig {
             "re_freeze_timer_safe_surface" => {
                 self.freeze_timer_safe_surface = i32::from(val != 0);
             }
+            "re_profile_skin" => self.profile_skin = i32::from(val != 0),
+            "re_profile_colors" => self.profile_colors = i32::from(val != 0),
+            "re_profile_emote" => self.profile_emote = i32::from(val != 0),
+            "re_profile_name" => self.profile_name = i32::from(val != 0),
+            "re_profile_clan" => self.profile_clan = i32::from(val != 0),
+            "re_profile_flag" => self.profile_flag = i32::from(val != 0),
+            "re_profile_overwrite_clan_empty" => {
+                self.profile_overwrite_clan_with_empty = i32::from(val != 0);
+            }
+            "re_pet_show" => self.pet_show = i32::from(val != 0),
+            "re_pet_size" => self.pet_size = val.clamp(10, 500),
+            "re_pet_alpha" => self.pet_alpha = val.clamp(10, 100),
+            "re_freeze_kill" => self.freeze_kill = i32::from(val != 0),
+            "re_freeze_kill_on_ground" => self.freeze_kill_on_ground = i32::from(val != 0),
+            "re_nameplate_finish_flag" => self.nameplate_finish_flag = i32::from(val != 0),
+            "re_nameplate_spec_dim" => self.nameplate_spec_dim = i32::from(val != 0),
+            "re_identity_hide" => self.identity_hide = i32::from(val != 0),
+            "re_identity_hide_dummy" => self.identity_hide_dummy = i32::from(val != 0),
+            "re_identity_hide_name" => self.identity_hide_name = i32::from(val != 0),
+            "re_identity_hide_skin" => self.identity_hide_skin = i32::from(val != 0),
+            "re_identity_hide_messages" => self.identity_hide_messages = i32::from(val != 0),
+            "re_identity_hide_extras" => self.identity_hide_extras = i32::from(val != 0),
+            "re_auto_vote_far" => self.auto_vote_far = i32::from(val != 0),
+            "re_auto_vote_far_time" => self.auto_vote_far_time = val.clamp(1, 60),
+            "re_auto_vote_far_tag" => self.auto_vote_far_tag = i32::from(val != 0),
             _ => unreachable!(),
         }
         Ok(())
@@ -1534,6 +1740,9 @@ impl ExtentedConfig {
             "re_chat_show_layout" => self.chat_show_layout,
             "re_chat_save_draft" => self.chat_save_draft,
             "re_chat_draft_share_modes" => self.chat_draft_share_modes,
+            "re_chat_draft_reset_secs" => self.chat_draft_reset_secs,
+            "re_chat_draft_saved_notify" => self.chat_draft_saved_notify,
+            "re_chat_draft_reset_notify" => self.chat_draft_reset_notify,
             "re_chat_scroll" => self.chat_scroll,
             "re_chat_scrollbar_side" => self.chat_scrollbar_side,
             "re_chat_anim_open" => self.chat_anim_open,
@@ -1730,8 +1939,21 @@ impl ExtentedConfig {
             "re_menu_anim_hover" => self.menu_anim_hover,
             "re_menu_anim_settings" => self.menu_anim_settings,
             "re_menu_anim_other" => self.menu_anim_other,
+            "re_menu_ui_sounds" => self.menu_ui_sounds,
+            "re_menu_ui_sound_hover" => self.menu_ui_sound_hover,
+            "re_menu_ui_sound_button" => self.menu_ui_sound_button,
+            "re_menu_ui_sound_checkbox" => self.menu_ui_sound_checkbox,
+            "re_menu_ui_sound_slider" => self.menu_ui_sound_slider,
+            "re_menu_ui_sound_open" => self.menu_ui_sound_open,
+            "re_menu_ui_sound_close" => self.menu_ui_sound_close,
+            "re_menu_ui_sound_focus" => self.menu_ui_sound_focus,
+            "re_menu_ui_sound_tab" => self.menu_ui_sound_tab,
             "re_unpause_on_move" => self.unpause_on_move,
+            "re_unpause_on_move_only_frozen" => self.unpause_on_move_only_frozen,
             "re_close_chat_on_move" => self.close_chat_on_move,
+            "re_close_chat_on_move_only_frozen" => self.close_chat_on_move_only_frozen,
+            "re_close_menu_on_move" => self.close_menu_on_move,
+            "re_close_menu_on_move_only_frozen" => self.close_menu_on_move_only_frozen,
             "re_camera_drift" => self.camera_drift,
             "re_camera_drift_amount" => self.camera_drift_amount,
             "re_camera_drift_smoothness" => self.camera_drift_smoothness,
@@ -1743,6 +1965,8 @@ impl ExtentedConfig {
             "re_cinematic_camera_smoothness" => self.cinematic_camera_smoothness,
             "re_smooth_spec_transition" => self.smooth_spec_transition,
             "re_smooth_spec_transition_smoothness" => self.smooth_spec_transition_smoothness,
+            "re_smooth_death_transition" => self.smooth_death_transition,
+            "re_smooth_death_transition_smoothness" => self.smooth_death_transition_smoothness,
             "re_smooth_zoom" => self.smooth_zoom,
             "re_smooth_zoom_smoothness" => self.smooth_zoom_smoothness,
             "re_zoom_instant_reverse" => self.zoom_instant_reverse,
@@ -1766,6 +1990,9 @@ impl ExtentedConfig {
             "re_mention_bubbles_x" => self.mention_bubbles_x,
             "re_mention_bubbles_y" => self.mention_bubbles_y,
             "re_mention_bubbles_duration" => self.mention_bubbles_duration,
+            "re_mention_bubbles_hide_in_floating_chat" => {
+                self.mention_bubbles_hide_in_floating_chat
+            }
             "re_scoreboard_show_muted" => self.scoreboard_show_muted,
             "re_chat_log_muted" => self.chat_log_muted,
             "re_chat_filter" => self.chat_filter,
@@ -1799,10 +2026,14 @@ impl ExtentedConfig {
             "re_block_pause_in_air" => self.block_pause_in_air,
             "re_block_pause_allow_wall_hook" => self.block_pause_allow_wall_hook,
             "re_block_pause_allow_solid_below" => self.block_pause_allow_solid_below,
+            "re_block_pause_allow_frozen" => self.block_pause_allow_frozen,
+            "re_block_pause_disallow_on_players" => self.block_pause_disallow_on_players,
             "re_block_pause_notify" => self.block_pause_notify,
             "re_block_chat_in_air" => self.block_chat_in_air,
             "re_block_chat_allow_wall_hook" => self.block_chat_allow_wall_hook,
             "re_block_chat_allow_solid_below" => self.block_chat_allow_solid_below,
+            "re_block_chat_allow_frozen" => self.block_chat_allow_frozen,
+            "re_block_chat_disallow_on_players" => self.block_chat_disallow_on_players,
             "re_block_chat_notify" => self.block_chat_notify,
             "re_frozen_hammer_icon" => self.frozen_hammer_icon,
             "re_frozen_hammer_scope" => self.frozen_hammer_scope,
@@ -1844,6 +2075,32 @@ impl ExtentedConfig {
             "re_player_indicator_saved_color" => {
                 return Some(self.player_indicator_saved_color.to_string());
             }
+            "re_profile_skin" => self.profile_skin,
+            "re_profile_colors" => self.profile_colors,
+            "re_profile_emote" => self.profile_emote,
+            "re_profile_name" => self.profile_name,
+            "re_profile_clan" => self.profile_clan,
+            "re_profile_flag" => self.profile_flag,
+            "re_profile_overwrite_clan_empty" => self.profile_overwrite_clan_with_empty,
+            "re_pet_show" => self.pet_show,
+            "re_pet_skin" => return Some(self.pet_skin.clone()),
+            "re_pet_size" => self.pet_size,
+            "re_pet_alpha" => self.pet_alpha,
+            "re_freeze_kill" => self.freeze_kill,
+            "re_freeze_kill_on_ground" => self.freeze_kill_on_ground,
+            "re_nameplate_finish_flag" => self.nameplate_finish_flag,
+            "re_nameplate_spec_dim" => self.nameplate_spec_dim,
+            "re_identity_hide" => self.identity_hide,
+            "re_identity_hide_dummy" => self.identity_hide_dummy,
+            "re_identity_hide_name" => self.identity_hide_name,
+            "re_identity_hide_alias" => return Some(self.identity_hide_alias.clone()),
+            "re_identity_hide_skin" => self.identity_hide_skin,
+            "re_identity_hide_messages" => self.identity_hide_messages,
+            "re_identity_hide_extras" => self.identity_hide_extras,
+            "re_auto_vote_far" => self.auto_vote_far,
+            "re_auto_vote_far_time" => self.auto_vote_far_time,
+            "re_auto_vote_far_tag" => self.auto_vote_far_tag,
+            "re_auto_vote_far_text" => return Some(self.auto_vote_far_text.clone()),
             _ => return None,
         };
         Some(val.to_string())
@@ -1939,6 +2196,9 @@ re_chat_fix_layout {}\n\
 re_chat_show_layout {}\n\
 re_chat_save_draft {}\n\
 re_chat_draft_share_modes {}\n\
+re_chat_draft_reset_secs {}\n\
+re_chat_draft_saved_notify {}\n\
+re_chat_draft_reset_notify {}\n\
 re_chat_scroll {}\n\
 re_chat_scrollbar_side {}\n\
 re_chat_anim_open {}\n\
@@ -2132,8 +2392,21 @@ re_menu_tee_cursor {}\n\
 re_menu_anim_hover {}\n\
 re_menu_anim_settings {}\n\
 re_menu_anim_other {}\n\
+re_menu_ui_sounds {}\n\
+re_menu_ui_sound_hover {}\n\
+re_menu_ui_sound_button {}\n\
+re_menu_ui_sound_checkbox {}\n\
+re_menu_ui_sound_slider {}\n\
+re_menu_ui_sound_open {}\n\
+re_menu_ui_sound_close {}\n\
+re_menu_ui_sound_focus {}\n\
+re_menu_ui_sound_tab {}\n\
 re_unpause_on_move {}\n\
+re_unpause_on_move_only_frozen {}\n\
 re_close_chat_on_move {}\n\
+re_close_chat_on_move_only_frozen {}\n\
+re_close_menu_on_move {}\n\
+re_close_menu_on_move_only_frozen {}\n\
 re_camera_drift {}\n\
 re_camera_drift_amount {}\n\
 re_camera_drift_smoothness {}\n\
@@ -2145,6 +2418,8 @@ re_cinematic_camera {}\n\
 re_cinematic_camera_smoothness {}\n\
 re_smooth_spec_transition {}\n\
 re_smooth_spec_transition_smoothness {}\n\
+re_smooth_death_transition {}\n\
+re_smooth_death_transition_smoothness {}\n\
 re_smooth_zoom {}\n\
 re_smooth_zoom_smoothness {}\n\
 re_zoom_instant_reverse {}\n\
@@ -2168,6 +2443,7 @@ re_mention_bubbles_size {}\n\
 re_mention_bubbles_x {}\n\
 re_mention_bubbles_y {}\n\
 re_mention_bubbles_duration {}\n\
+re_mention_bubbles_hide_in_floating_chat {}\n\
 re_scoreboard_show_muted {}\n\
 re_chat_log_muted {}\n\
 re_chat_filter {}\n\
@@ -2201,10 +2477,14 @@ re_bindwheel_color_fx_speed {}\n\
 re_block_pause_in_air {}\n\
 re_block_pause_allow_wall_hook {}\n\
 re_block_pause_allow_solid_below {}\n\
+re_block_pause_allow_frozen {}\n\
+re_block_pause_disallow_on_players {}\n\
 re_block_pause_notify {}\n\
 re_block_chat_in_air {}\n\
 re_block_chat_allow_wall_hook {}\n\
 re_block_chat_allow_solid_below {}\n\
+re_block_chat_allow_frozen {}\n\
+re_block_chat_disallow_on_players {}\n\
 re_block_chat_notify {}\n\
 re_frozen_hammer_icon {}\n\
 re_frozen_hammer_scope {}\n\
@@ -2234,7 +2514,33 @@ re_freeze_timer_orange_tiles {}\n\
 re_freeze_timer_safe_surface {}\n\
 re_freeze_timer_safe_color {}\n\
 re_freeze_timer_warn_color {}\n\
-re_freeze_timer_danger_color {}\n",
+re_freeze_timer_danger_color {}\n\
+re_profile_skin {}\n\
+re_profile_colors {}\n\
+re_profile_emote {}\n\
+re_profile_name {}\n\
+re_profile_clan {}\n\
+re_profile_flag {}\n\
+re_profile_overwrite_clan_empty {}\n\
+re_pet_show {}\n\
+re_pet_skin \"{}\"\n\
+re_pet_size {}\n\
+re_pet_alpha {}\n\
+re_freeze_kill {}\n\
+re_freeze_kill_on_ground {}\n\
+re_nameplate_finish_flag {}\n\
+re_nameplate_spec_dim {}\n\
+re_identity_hide {}\n\
+re_identity_hide_dummy {}\n\
+re_identity_hide_name {}\n\
+re_identity_hide_alias \"{}\"\n\
+re_identity_hide_skin {}\n\
+re_identity_hide_messages {}\n\
+re_identity_hide_extras {}\n\
+re_auto_vote_far {}\n\
+re_auto_vote_far_time {}\n\
+re_auto_vote_far_tag {}\n\
+re_auto_vote_far_text \"{}\"\n",
             escape_quotes(&self.custom_font),
             self.font_size.clamp(70, 150),
             self.hammer_mode.clamp(0, 2),
@@ -2323,6 +2629,9 @@ re_freeze_timer_danger_color {}\n",
             i32::from(self.chat_show_layout != 0),
             i32::from(self.chat_save_draft != 0),
             i32::from(self.chat_draft_share_modes != 0),
+            self.chat_draft_reset_secs.clamp(0, 3600),
+            i32::from(self.chat_draft_saved_notify != 0),
+            i32::from(self.chat_draft_reset_notify != 0),
             i32::from(self.chat_scroll != 0),
             self.chat_scrollbar_side.clamp(0, 1),
             i32::from(self.chat_anim_open != 0),
@@ -2524,8 +2833,21 @@ re_freeze_timer_danger_color {}\n",
             i32::from(self.menu_anim_hover != 0),
             i32::from(self.menu_anim_settings != 0),
             i32::from(self.menu_anim_other != 0),
+            i32::from(self.menu_ui_sounds != 0),
+            self.menu_ui_sound_hover.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_button.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_checkbox.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_slider.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_open.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_close.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_focus.clamp(0, UI_SOUND_MAX_INDEX),
+            self.menu_ui_sound_tab.clamp(0, UI_SOUND_MAX_INDEX),
             i32::from(self.unpause_on_move != 0),
+            i32::from(self.unpause_on_move_only_frozen != 0),
             i32::from(self.close_chat_on_move != 0),
+            i32::from(self.close_chat_on_move_only_frozen != 0),
+            i32::from(self.close_menu_on_move != 0),
+            i32::from(self.close_menu_on_move_only_frozen != 0),
             i32::from(self.camera_drift != 0),
             self.camera_drift_amount.clamp(0, 200),
             self.camera_drift_smoothness.clamp(0, 100),
@@ -2537,6 +2859,8 @@ re_freeze_timer_danger_color {}\n",
             self.cinematic_camera_smoothness.clamp(0, 100),
             i32::from(self.smooth_spec_transition != 0),
             self.smooth_spec_transition_smoothness.clamp(10, 100),
+            i32::from(self.smooth_death_transition != 0),
+            self.smooth_death_transition_smoothness.clamp(10, 100),
             i32::from(self.smooth_zoom != 0),
             self.smooth_zoom_smoothness.clamp(0, 100),
             i32::from(self.zoom_instant_reverse != 0),
@@ -2568,6 +2892,7 @@ re_freeze_timer_danger_color {}\n",
             self.mention_bubbles_x.clamp(0, 100),
             self.mention_bubbles_y.clamp(0, 100),
             self.mention_bubbles_duration.clamp(1, 15),
+            i32::from(self.mention_bubbles_hide_in_floating_chat != 0),
             i32::from(self.scoreboard_show_muted != 0),
             i32::from(self.chat_log_muted != 0),
             i32::from(self.chat_filter != 0),
@@ -2601,10 +2926,14 @@ re_freeze_timer_danger_color {}\n",
             i32::from(self.block_pause_in_air != 0),
             i32::from(self.block_pause_allow_wall_hook != 0),
             i32::from(self.block_pause_allow_solid_below != 0),
+            i32::from(self.block_pause_allow_frozen != 0),
+            i32::from(self.block_pause_disallow_on_players != 0),
             i32::from(self.block_pause_notify != 0),
             i32::from(self.block_chat_in_air != 0),
             i32::from(self.block_chat_allow_wall_hook != 0),
             i32::from(self.block_chat_allow_solid_below != 0),
+            i32::from(self.block_chat_allow_frozen != 0),
+            i32::from(self.block_chat_disallow_on_players != 0),
             i32::from(self.block_chat_notify != 0),
             i32::from(self.frozen_hammer_icon != 0),
             self.frozen_hammer_scope.clamp(0, 2),
@@ -2635,7 +2964,37 @@ re_freeze_timer_danger_color {}\n",
             self.freeze_timer_safe_color & 0x00FF_FFFF,
             self.freeze_timer_warn_color & 0x00FF_FFFF,
             self.freeze_timer_danger_color & 0x00FF_FFFF,
+            i32::from(self.profile_skin != 0),
+            i32::from(self.profile_colors != 0),
+            i32::from(self.profile_emote != 0),
+            i32::from(self.profile_name != 0),
+            i32::from(self.profile_clan != 0),
+            i32::from(self.profile_flag != 0),
+            i32::from(self.profile_overwrite_clan_with_empty != 0),
+            i32::from(self.pet_show != 0),
+            escape_quotes(&self.pet_skin),
+            self.pet_size.clamp(10, 500),
+            self.pet_alpha.clamp(10, 100),
+            i32::from(self.freeze_kill != 0),
+            i32::from(self.freeze_kill_on_ground != 0),
+            i32::from(self.nameplate_finish_flag != 0),
+            i32::from(self.nameplate_spec_dim != 0),
+            i32::from(self.identity_hide != 0),
+            i32::from(self.identity_hide_dummy != 0),
+            i32::from(self.identity_hide_name != 0),
+            escape_quotes(&self.identity_hide_alias),
+            i32::from(self.identity_hide_skin != 0),
+            i32::from(self.identity_hide_messages != 0),
+            i32::from(self.identity_hide_extras != 0),
+            i32::from(self.auto_vote_far != 0),
+            self.auto_vote_far_time.clamp(1, 60),
+            i32::from(self.auto_vote_far_tag != 0),
+            escape_quotes(&self.auto_vote_far_text),
         );
+        for profile in self.profiles.iter().take(MAX_PROFILES) {
+            out.push_str(&profile.to_cfg_line(escape_quotes));
+            out.push('\n');
+        }
         for (bind_key, bind_cmd) in &self.extented_binds {
             out.push_str("bind ");
             out.push_str(bind_key);
@@ -2672,6 +3031,9 @@ re_freeze_timer_danger_color {}\n",
             "re_hud_last_notify_text" => Some(&mut self.hud_last_notify_text),
             "re_auto_reply_tabbed_text" => Some(&mut self.auto_reply_tabbed_text),
             "re_auto_reply_muted_text" => Some(&mut self.auto_reply_muted_text),
+            "re_pet_skin" => Some(&mut self.pet_skin),
+            "re_identity_hide_alias" => Some(&mut self.identity_hide_alias),
+            "re_auto_vote_far_text" => Some(&mut self.auto_vote_far_text),
             _ => None,
         }
     }
@@ -3113,6 +3475,9 @@ mod tests {
             chat_show_layout: 1,
             chat_save_draft: 1,
             chat_draft_share_modes: 1,
+            chat_draft_reset_secs: 180,
+            chat_draft_saved_notify: 1,
+            chat_draft_reset_notify: 1,
             chat_scroll: 1,
             chat_scrollbar_side: 0,
             chat_anim_open: 1,
@@ -3452,8 +3817,21 @@ mod tests {
             menu_anim_hover: 1,
             menu_anim_settings: 1,
             menu_anim_other: 1,
+            menu_ui_sounds: 1,
+            menu_ui_sound_hover: UI_SOUND_HOVER,
+            menu_ui_sound_button: UI_SOUND_ACTIVATE,
+            menu_ui_sound_checkbox: UI_SOUND_ACTIVATE,
+            menu_ui_sound_slider: UI_SOUND_ADJUST,
+            menu_ui_sound_open: UI_SOUND_OPEN,
+            menu_ui_sound_close: UI_SOUND_CLOSE,
+            menu_ui_sound_focus: UI_SOUND_FOCUS,
+            menu_ui_sound_tab: UI_SOUND_TAB,
             unpause_on_move: 1,
+            unpause_on_move_only_frozen: 1,
             close_chat_on_move: 1,
+            close_chat_on_move_only_frozen: 1,
+            close_menu_on_move: 1,
+            close_menu_on_move_only_frozen: 1,
             camera_drift: 1,
             camera_drift_amount: 85,
             camera_drift_smoothness: 60,
@@ -3465,6 +3843,8 @@ mod tests {
             cinematic_camera_smoothness: 65,
             smooth_spec_transition: 1,
             smooth_spec_transition_smoothness: 75,
+            smooth_death_transition: 1,
+            smooth_death_transition_smoothness: 75,
             smooth_zoom: 1,
             smooth_zoom_smoothness: 75,
             zoom_instant_reverse: 0,
@@ -3488,6 +3868,7 @@ mod tests {
             mention_bubbles_x: 35,
             mention_bubbles_y: 60,
             mention_bubbles_duration: 7,
+            mention_bubbles_hide_in_floating_chat: 0,
             scoreboard_show_muted: 1,
             chat_log_muted: 1,
             chat_filter: 1,
@@ -3535,10 +3916,14 @@ mod tests {
             block_pause_in_air: 1,
             block_pause_allow_wall_hook: 1,
             block_pause_allow_solid_below: 1,
+            block_pause_allow_frozen: 1,
+            block_pause_disallow_on_players: 1,
             block_pause_notify: 1,
             block_chat_in_air: 1,
             block_chat_allow_wall_hook: 1,
             block_chat_allow_solid_below: 1,
+            block_chat_allow_frozen: 1,
+            block_chat_disallow_on_players: 1,
             block_chat_notify: 1,
             frozen_hammer_icon: 1,
             frozen_hammer_scope: 1,
@@ -3569,6 +3954,52 @@ mod tests {
             freeze_timer_safe_color: 456_789,
             freeze_timer_warn_color: 567_890,
             freeze_timer_danger_color: 678_901,
+            profile_skin: 0,
+            profile_colors: 0,
+            profile_emote: 0,
+            profile_name: 1,
+            profile_clan: 1,
+            profile_flag: 1,
+            profile_overwrite_clan_with_empty: 1,
+            profiles: vec![
+                ProfileEntry {
+                    body_color: 111_222,
+                    feet_color: 333_444,
+                    country_flag: 840,
+                    emote: 2,
+                    skin_name: "twinbop".to_owned(),
+                    name: "Alice".to_owned(),
+                    clan: "Test".to_owned(),
+                },
+                ProfileEntry {
+                    body_color: -1,
+                    feet_color: -1,
+                    country_flag: -2,
+                    emote: -1,
+                    skin_name: "".to_owned(),
+                    name: "".to_owned(),
+                    clan: "".to_owned(),
+                },
+            ],
+            pet_show: 1,
+            pet_skin: "kitty".to_owned(),
+            pet_size: 120,
+            pet_alpha: 75,
+            freeze_kill: 1,
+            freeze_kill_on_ground: 1,
+            nameplate_finish_flag: 1,
+            nameplate_spec_dim: 1,
+            identity_hide: 1,
+            identity_hide_dummy: 1,
+            identity_hide_name: 1,
+            identity_hide_alias: "Anon".to_owned(),
+            identity_hide_skin: 1,
+            identity_hide_messages: 1,
+            identity_hide_extras: 1,
+            auto_vote_far: 1,
+            auto_vote_far_time: 15,
+            auto_vote_far_tag: 0,
+            auto_vote_far_text: "far %t min".to_owned(),
             ..ExtentedConfig::default()
         };
         let mut parsed = ExtentedConfig::default();

@@ -18,6 +18,7 @@ pub mod enhanced_chat;
 pub mod fast_input;
 pub mod floating_chat;
 pub mod fonts;
+pub mod freeze_kill;
 pub mod freeze_timer;
 pub mod frozen_hammer;
 pub mod frozen_tees;
@@ -27,6 +28,7 @@ pub mod hammer;
 pub mod hammer_hit;
 pub mod hook_wheel;
 pub mod hud_weapon_anim;
+pub mod identity_hide;
 pub mod info_panel;
 pub mod input_enhancements;
 pub mod input_prediction;
@@ -36,7 +38,9 @@ pub mod mention_bubbles;
 pub mod nameplates;
 pub mod notifications;
 pub mod outlines;
+pub mod pet;
 pub mod player_indicator;
+pub mod profiles;
 pub mod rgb;
 pub mod tee_tail;
 pub mod voting_ext;
@@ -57,15 +61,17 @@ pub use bind_wheel::{
     BINDWHEEL_ANIM_STANDARD, BINDWHEEL_COLOR_FX_OFF, BINDWHEEL_COLOR_FX_PULSE,
     BINDWHEEL_COLOR_FX_SHIFTING_RAINBOW, BINDWHEEL_COLOR_FX_WAVE, BINDWHEEL_COLOR_PRESET_NEON,
     BINDWHEEL_COLOR_PRESET_OCEAN, BINDWHEEL_COLOR_PRESET_OFF, BINDWHEEL_COLOR_PRESET_PASTEL,
-    BINDWHEEL_COLOR_PRESET_RAINBOW, BINDWHEEL_COLOR_PRESET_SUNSET, BINDWHEEL_MODE_HOLD,
-    BINDWHEEL_MODE_TOGGLE, BindWheelAnimator, BindWheelFrame, hovered_sector_index,
-    render_bind_wheel_visual, resolve_sector_auto_color, sector_angle_bounds, sector_center_angle,
+    BINDWHEEL_COLOR_PRESET_RAINBOW, BINDWHEEL_COLOR_PRESET_SUNSET, BINDWHEEL_ICONS,
+    BINDWHEEL_MODE_HOLD, BINDWHEEL_MODE_TOGGLE, BindWheelAnimator, BindWheelFrame, BindWheelIcon,
+    BindWheelLabelSegment, hovered_sector_index, parse_bindwheel_label_segments,
+    render_bind_wheel_visual, resolve_bindwheel_icon, resolve_sector_auto_color,
+    sector_angle_bounds, sector_center_angle,
 };
 pub use camera::{
-    CameraDriftState, DynamicFovZoom, FreeviewCameraSmoothing, FreeviewSnapshot,
-    SpectatorCameraMode, SpectatorTransitionSnapshot, SpectatorTransitionState,
-    smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
-    zoom_target_base_on_retarget,
+    CameraDriftState, DeathTransitionSnapshot, DeathTransitionState, DynamicFovZoom,
+    FreeviewCameraSmoothing, FreeviewSnapshot, SpectatorCameraMode, SpectatorTransitionSnapshot,
+    SpectatorTransitionState, smooth_log_zoom_step, transition_progress,
+    zoom_derivative_on_retarget, zoom_target_base_on_retarget,
 };
 pub use desktop_notify::{FreezeAloneTracker, HookedByPlayerTracker, PositionChangeTracker, ScreenTeeFreezeState};
 pub use chat_filter::{
@@ -81,9 +87,9 @@ pub use chat_translate::{
     ChatLanguageOption, ChatTranslationState, DEFAULT_GOOGLE_TRANSLATE_URL,
     DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
     TRANSLATE_PROVIDER_GOOGLE, TRANSLATE_PROVIDER_LIBRE, TranslatedMessage,
-    build_google_translate_post, build_libre_translate_post, normalize_provider_lang_code,
-    parse_google_translate_response, parse_libre_translate_response, parse_translate_input_command,
-    resolve_translate_target, TranslateInputCommand,
+    build_google_translate_post, build_libre_translate_post, format_iso_lang_short,
+    normalize_provider_lang_code, parse_google_translate_response, parse_libre_translate_response,
+    parse_translate_input_command, resolve_translate_target, TranslateInputCommand,
 };
 pub use cursor_draw::{CursorDrawMode, CursorDrawState};
 pub use detailed_votes::{
@@ -175,12 +181,18 @@ pub use last_notify::{
     LastNotifyAnimator, default_last_notify_bg_rgba, find_last_unfrozen_in_team,
     render_last_notify_bubble, should_show_last_notify,
 };
-pub use mention_bubbles::{MentionBubble, MentionBubbleFrame, MentionBubblesState};
+pub use mention_bubbles::{
+    MentionBubble, MentionBubbleFrame, MentionBubblesState,
+    should_suppress_mention_for_floating_chat,
+};
 pub use nameplates::{
     NAMEPLATE_PING_POS_LEFT, NAMEPLATE_PING_POS_RIGHT, NAMEPLATE_PING_SIGNAL_BARS,
     NAMEPLATE_PING_STYLE_CIRCLE, NAMEPLATE_PING_STYLE_NUMBERS, NAMEPLATE_PING_STYLE_SIGNAL,
-    format_nameplate_ping_ms, nameplate_ping_signal_bars,
+    NameplateBounds, SpecNameplateDimResult, SpecNameplateDimState, format_nameplate_ping_ms,
+    nameplate_ping_signal_bars,
 };
+pub use pet::{DEFAULT_PET_SKIN, PetInput, PetRenderFrame, PetState};
+pub use profiles::{MAX_PROFILES, ProfileApplyMask, ProfileEntry, parse_profile_entry};
 pub use notifications::{
     DEFAULT_NOTIFY_BG_COLOR, DEFAULT_NOTIFY_TEXT_COLOR, FriendPresenceEvent, FriendPresenceTracker,
     KillNotificationRoute, LastAliveTracker, NOTIFY_ANIM_FADE, NOTIFY_ANIM_OFF,
@@ -207,8 +219,9 @@ pub use tee_tail::{
 };
 pub use accidental_press::{
     AirPauseCommandKind, has_solid_surface_below, is_pause_or_spec_chat_command,
-    parse_pause_or_spec_chat_command, should_block_midair_action,
+    is_standing_on_players, parse_pause_or_spec_chat_command, should_block_midair_action,
 };
+pub use freeze_kill::FreezeKillTracker;
 pub use freeze_timer::{
     FreezeLandingSafety, classify_freeze_outcome, evaluate_freeze_landing_safety,
     format_freeze_seconds, freeze_timer_color, render_freeze_timer_text,
@@ -223,4 +236,12 @@ pub use hook_wheel::{
     HOOK_WHEEL_ENDLESS_INFINITY, HOOK_WHEEL_ENDLESS_RING, HookWheelInput, HookWheelTracker,
     hook_countdown_color, hook_countdown_progress, interpolate_hook_tick,
 };
-pub use voting_ext::{QueuedVote, VoteCallKind, VoteExtTracker};
+pub use identity_hide::{
+    DEFAULT_IDENTITY_HIDE_ALIAS, is_identity_hidden_client, mask_identity_text,
+    resolve_identity_alias,
+};
+pub use voting_ext::{
+    DEFAULT_AUTO_VOTE_FAR_TEXT, QueuedVote, ServerVoteNotice, VoteCallKind, VoteExtTracker,
+    find_vote_caller_id, format_auto_vote_far_message, is_map_change_vote,
+    is_option_change_vote, parse_server_vote_chat,
+};

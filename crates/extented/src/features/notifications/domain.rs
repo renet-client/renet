@@ -33,6 +33,7 @@ pub enum NotificationCategory {
     FriendDeath,
     PauseMove,
     LastAlive,
+    ChatDraft,
 }
 
 impl NotificationCategory {
@@ -46,6 +47,7 @@ impl NotificationCategory {
             Self::FriendDeath => ColorRgba::new(0.96, 0.36, 0.54, 1.0),
             Self::PauseMove => ColorRgba::new(0.96, 0.78, 0.24, 1.0),
             Self::LastAlive => ColorRgba::new(0.98, 0.54, 0.22, 1.0),
+            Self::ChatDraft => ColorRgba::new(0.36, 0.72, 0.96, 1.0),
         }
     }
 
@@ -59,6 +61,7 @@ impl NotificationCategory {
             Self::FriendDeath => font_icon::XMARK,
             Self::PauseMove => font_icon::PAUSE,
             Self::LastAlive => font_icon::TRIANGLE_EXCLAMATION,
+            Self::ChatDraft => font_icon::PEN_TO_SQUARE,
         }
     }
 }

@@ -138,6 +138,7 @@ impl UiCtx<'_> {
             closing: false,
             is_dropdown,
         });
+        self.ui.emit_sound(crate::ui::UiSoundKind::Open);
     }
 
     /// `RenderPopupMenus`.

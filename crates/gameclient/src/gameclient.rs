@@ -88,6 +88,71 @@ pub fn last_race_tick(gs: &GameState) -> i32 {
     gs.last_race_tick
 }
 
+pub fn is_identity_hidden_client(ctx: &Ctx<'_>, client_id: i32) -> bool {
+    renet_extented::is_identity_hidden_client(
+        &ctx.gs.extented,
+        client_id,
+        ctx.gs.local_ids,
+        ctx.dummy(),
+    )
+}
+
+pub fn mask_identity_str(ctx: &Ctx<'_>, text: &str) -> String {
+    if ctx.gs.extented.identity_hide == 0 || ctx.gs.extented.identity_hide_name == 0 {
+        return text.to_owned();
+    }
+    let dummy = ctx.dummy();
+    let main_id = ctx.gs.local_ids[dummy];
+    let dummy_id = ctx.gs.local_ids[1 - dummy];
+    let main_ingame = usize::try_from(main_id)
+        .ok()
+        .and_then(|i| ctx.gs.clients.get(i))
+        .map(|c| c.name.as_str())
+        .unwrap_or("");
+    let dummy_ingame = usize::try_from(dummy_id)
+        .ok()
+        .and_then(|i| ctx.gs.clients.get(i))
+        .map(|c| c.name.as_str())
+        .unwrap_or("");
+    let dummy_cfg_name = ctx.config().dummy_name.as_str();
+    let mut s = renet_extented::mask_identity_text(
+        text,
+        &ctx.gs.extented,
+        ctx.client.player_name(),
+        dummy_cfg_name,
+    );
+    if !main_ingame.is_empty() || !dummy_ingame.is_empty() {
+        s = renet_extented::mask_identity_text(&s, &ctx.gs.extented, main_ingame, dummy_ingame);
+    }
+    s
+}
+
+pub fn apply_identity_hide_tee(
+    ctx: &Ctx<'_>,
+    client_id: i32,
+    ri: &mut renet_render::render_tools::TeeRenderInfo,
+) {
+    if ctx.gs.extented.identity_hide == 0
+        || ctx.gs.extented.identity_hide_skin == 0
+        || !is_identity_hidden_client(ctx, client_id)
+    {
+        return;
+    }
+    let Some(def) = &ctx.gs.default_tee_render_info else {
+        return;
+    };
+    let dummy = ctx.dummy();
+    let default_tri = def.borrow().tee_render_info;
+    if !default_tri.colorable_render_skin.body.is_valid() {
+        return;
+    }
+    ri.sixup[dummy].reset();
+    ri.apply_skin(&default_tri);
+    ri.custom_colored_skin = true;
+    ri.color_body = renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+    ri.color_feet = renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+}
+
 /// `CurrentRaceTime()`.
 pub fn current_race_time(ctx: &Ctx<'_>) -> i32 {
     if ctx.gs.last_race_tick < 0 {
@@ -717,11 +782,14 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
     gs.desktop_moved_tracker.reset();
     gs.unpause_move_tracker.reset();
     gs.close_chat_move_tracker.reset();
+    gs.close_menu_move_tracker.reset();
     gs.hooked_tracker.reset();
     gs.freeze_alone_tracker.reset();
     gs.auto_reply_tracker.reset();
     gs.mention_bubbles.reset();
     gs.hook_wheel.reset();
+    gs.pet_state.reset();
+    gs.freeze_kill_tracker.reset();
 
     for c in &mut gs.clients {
         c.reset_fields();
@@ -732,6 +800,7 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.next_change_info = [-1; NUM_DUMMIES];
     gs.local_ids = [-1; NUM_DUMMIES];
+    gs.local_death_seq = [0; NUM_DUMMIES];
     gs.dummy_input = NetObjPlayerInput::default();
     gs.hammer_input = NetObjPlayerInput::default();
     gs.dummy_fire = 0;
@@ -808,7 +877,10 @@ fn update_floating_chat(ctx: &mut Ctx<'_>) {
         .map_or((false, false, String::new()), |c| c.floating_typing_state());
 
     let local_cid = usize::try_from(ctx.gs.snap.local_client_id).ok();
-    let show_self = ctx.gs.extented.floating_chat_self != 0 && st == ClientState::Online;
+    let hide_self_fc =
+        ctx.gs.extented.identity_hide != 0 && ctx.gs.extented.identity_hide_messages != 0;
+    let show_self =
+        ctx.gs.extented.floating_chat_self != 0 && !hide_self_fc && st == ClientState::Online;
     let replace_emote = ctx.gs.extented.floating_chat_replace_emote != 0;
     let anim_mode = ctx.gs.extented.floating_chat_anim;
 
@@ -1385,6 +1457,7 @@ pub fn on_update(ctx: &mut Ctx<'_>) {
         .map(|info| info.latency);
     let dt = ctx.client.render_frame_time();
     update_vote_queue_and_pending(ctx, dt);
+    update_freeze_kill(ctx, dt);
     update_coordinate_triggers(ctx, dt);
     update_hooked_desktop_notify(ctx, dt);
     update_freeze_alone_desktop_notify(ctx, dt);
@@ -1419,23 +1492,88 @@ fn update_vote_queue_and_pending(ctx: &mut Ctx<'_>, dt_s: f32) {
     }
 }
 
+fn is_local_player_frozen(ctx: &Ctx<'_>) -> bool {
+    let Ok(id) = usize::try_from(ctx.gs.snap.local_client_id) else {
+        return false;
+    };
+    let Some(c) = ctx.gs.clients.get(id) else {
+        return false;
+    };
+    let Some(ch) = ctx.gs.snap.characters.get(id) else {
+        return false;
+    };
+    if predict(ctx) {
+        c.predicted.freeze_end != 0 || c.deep_frozen
+    } else {
+        c.freeze_end != 0
+            || c.deep_frozen
+            || (ch.has_extended_data && ch.extended_data.freeze_end != 0)
+    }
+}
+
+fn update_freeze_kill(ctx: &mut Ctx<'_>, dt_s: f32) {
+    let enabled = ctx.gs.extented.freeze_kill != 0;
+    let only_on_ground = ctx.gs.extented.freeze_kill_on_ground != 0;
+    let online = ctx.client.state() == ClientState::Online;
+    let not_spec = !ctx.gs.snap.spec_info.active;
+    let local_idx = usize::try_from(ctx.gs.snap.local_client_id).ok();
+    let active_alive = online
+        && not_spec
+        && local_idx.is_some_and(|idx| {
+            ctx.gs.snap.characters.get(idx).is_some_and(|ch| ch.active)
+                && ctx
+                    .gs
+                    .clients
+                    .get(idx)
+                    .is_some_and(|c| c.active && !c.spec && !c.paused)
+        });
+    let is_frozen = active_alive && is_local_player_frozen(ctx);
+    let on_ground = if active_alive && only_on_ground {
+        let idx = local_idx.expect("active_alive checks local_idx");
+        let pos = if predict(ctx) {
+            ctx.gs.clients[idx].predicted.pos
+        } else {
+            let cur = &ctx.gs.snap.characters[idx].cur.character_core;
+            Vec2::new(cur.x as f32, cur.y as f32)
+        };
+        ctx.gs
+            .collision
+            .is_on_ground(pos, renet_game::gamecore::PHYSICAL_SIZE)
+    } else {
+        false
+    };
+    if ctx.gs.freeze_kill_tracker.update(
+        dt_s,
+        enabled,
+        only_on_ground,
+        active_alive,
+        is_frozen,
+        on_ground,
+    ) {
+        send_kill(ctx.client);
+    }
+}
+
 fn update_coordinate_triggers(ctx: &mut Ctx<'_>, dt_s: f32) {
     if ctx.client.state() != ClientState::Online {
         ctx.gs.unpause_move_tracker.reset();
         ctx.gs.close_chat_move_tracker.reset();
+        ctx.gs.close_menu_move_tracker.reset();
         ctx.gs.desktop_moved_tracker.reset();
         return;
     }
     let pos = usize::try_from(ctx.gs.snap.local_client_id)
         .ok()
         .and_then(|id| local_server_coords(ctx, id));
+    let is_frozen = is_local_player_frozen(ctx);
 
     if ctx.gs.extented.unpause_on_move != 0 {
         let pause_state = local_pause_or_spec(ctx);
+        let frozen_ok = ctx.gs.extented.unpause_on_move_only_frozen == 0 || is_frozen;
         if ctx
             .gs
             .unpause_move_tracker
-            .update(dt_s, pause_state.is_some(), pos)
+            .update(dt_s, pause_state.is_some() && frozen_ok, pos)
             && let Some((_, _paused, spec)) = pause_state
         {
             let cmd = if spec { "/spec" } else { "/pause" };
@@ -1449,10 +1587,11 @@ fn update_coordinate_triggers(ctx: &mut Ctx<'_>, dt_s: f32) {
 
     if ctx.gs.extented.close_chat_on_move != 0 {
         let chat_open = ctx.comps.chat().is_active();
+        let frozen_ok = ctx.gs.extented.close_chat_on_move_only_frozen == 0 || is_frozen;
         if ctx
             .gs
             .close_chat_move_tracker
-            .update(dt_s, chat_open, pos)
+            .update(dt_s, chat_open && frozen_ok, pos)
         {
             let mut chat = ctx.comps.chat.take().expect("chat busy");
             chat.close_from_move(ctx);
@@ -1460,6 +1599,26 @@ fn update_coordinate_triggers(ctx: &mut Ctx<'_>, dt_s: f32) {
         }
     } else {
         ctx.gs.close_chat_move_tracker.reset();
+    }
+
+    if ctx.gs.extented.close_menu_on_move != 0 {
+        let menu_open = {
+            let menus = ctx.comps.menus();
+            menus.is_active() && menus.can_display_warning()
+        };
+        let frozen_ok = ctx.gs.extented.close_menu_on_move_only_frozen == 0 || is_frozen;
+        if ctx
+            .gs
+            .close_menu_move_tracker
+            .update(dt_s, menu_open && frozen_ok, pos)
+        {
+            let mut menus = ctx.comps.menus.take().expect("menus busy");
+            menus.set_active(ctx, false);
+            ctx.comps.menus = Some(menus);
+            ctx.media.ui.borrow_mut().close_popup_menus();
+        }
+    } else {
+        ctx.gs.close_menu_move_tracker.reset();
     }
 
     let desktop_active = ctx.gs.extented.desktop_notify != 0
@@ -2238,6 +2397,29 @@ fn register_extented_commands(ctx: &mut Ctx<'_>) {
             }))
         },
     );
+    ctx.register(
+        "add_profile",
+        "i[body] i[feet] i[flag] i[emote] s[skin] s[name] s[clan]",
+        CFGFLAG_CLIENT,
+        "Add a tee profile",
+        |_, r| {
+            let entry = renet_extented::ProfileEntry {
+                body_color: r.get_integer(0),
+                feet_color: r.get_integer(1),
+                country_flag: r.get_integer(2),
+                emote: r.get_integer(3),
+                skin_name: r.get_string(4).to_owned(),
+                name: r.get_string(5).to_owned(),
+                clan: r.get_string(6).to_owned(),
+            };
+            Some(Box::new(move |ctx: &mut Ctx<'_>| {
+                if ctx.gs.extented.profiles.len() < renet_extented::MAX_PROFILES {
+                    ctx.gs.extented.profiles.push(entry);
+                    ctx.gs.extented.save(&ctx.client.storage);
+                }
+            }))
+        },
+    );
 
     for spec in renet_extented::EXTENTED_COMMANDS {
         let name = spec.name;
@@ -2301,6 +2483,8 @@ fn apply_extented_console_command(
         } else {
             tr.set_font_scale(&mut g, ctx.gs.extented.font_size as f32 / 100.0);
         }
+        ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
+    } else if name.starts_with("re_identity_hide") {
         ctx.cmds.push_top(|gc, client| client.on_window_resize(gc));
     }
 }

@@ -36,6 +36,35 @@ pub struct MentionBubblesState {
     bubbles: VecDeque<MentionBubble>,
 }
 
+/// Returns true when a mention is already clearly visible in a world-space floating chat bubble.
+#[allow(clippy::too_many_arguments)]
+pub fn should_suppress_mention_for_floating_chat(
+    hide_in_floating_chat: bool,
+    floating_chat_enabled: bool,
+    floating_chat_self: bool,
+    is_local: bool,
+    has_world_char: bool,
+    bubble_alpha: f32,
+    bubble_anchor_pos: [f32; 2],
+    viewport_min: [f32; 2],
+    viewport_max: [f32; 2],
+) -> bool {
+    if !hide_in_floating_chat || !floating_chat_enabled || !has_world_char {
+        return false;
+    }
+    if is_local && !floating_chat_self {
+        return false;
+    }
+    if bubble_alpha <= 0.05 {
+        return false;
+    }
+    let [ax, ay] = bubble_anchor_pos;
+    ax >= viewport_min[0]
+        && ax <= viewport_max[0]
+        && ay >= viewport_min[1]
+        && ay <= viewport_max[1]
+}
+
 impl MentionBubblesState {
     pub fn reset(&mut self) {
         self.bubbles.clear();
@@ -151,5 +180,69 @@ mod tests {
 
         let expired = state.step_and_collect(14.0, 0.1, 4.0, 18.0, 3.0);
         assert!(expired.is_empty());
+    }
+
+    #[test]
+    fn suppresses_mention_only_when_floating_chat_bubble_is_visible_on_screen() {
+        let vp_min = [0.0, 0.0];
+        let vp_max = [1000.0, 600.0];
+        assert!(should_suppress_mention_for_floating_chat(
+            true,
+            true,
+            true,
+            false,
+            true,
+            1.0,
+            [500.0, 300.0],
+            vp_min,
+            vp_max
+        ));
+        // off-screen sender still triggers HUD mention bubble
+        assert!(!should_suppress_mention_for_floating_chat(
+            true,
+            true,
+            true,
+            false,
+            true,
+            1.0,
+            [1200.0, 300.0],
+            vp_min,
+            vp_max
+        ));
+        // disabled setting or disabled floating chat keeps HUD mention bubble
+        assert!(!should_suppress_mention_for_floating_chat(
+            false,
+            true,
+            true,
+            false,
+            true,
+            1.0,
+            [500.0, 300.0],
+            vp_min,
+            vp_max
+        ));
+        assert!(!should_suppress_mention_for_floating_chat(
+            true,
+            false,
+            true,
+            false,
+            true,
+            1.0,
+            [500.0, 300.0],
+            vp_min,
+            vp_max
+        ));
+        // local sender with floating_chat_self disabled still triggers HUD bubble if highlighted
+        assert!(!should_suppress_mention_for_floating_chat(
+            true,
+            true,
+            false,
+            true,
+            true,
+            1.0,
+            [500.0, 300.0],
+            vp_min,
+            vp_max
+        ));
     }
 }

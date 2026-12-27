@@ -1333,7 +1333,7 @@ impl Menus {
         let line_width =
             cfg.cl_chat_width as f32 * 2.0 - (real_msg_padding_x * 1.5) - real_msg_padding_tee;
 
-        let player_name = ctx.client.player_name().to_string();
+        let player_name = crate::gameclient::mask_identity_str(ctx, ctx.client.player_name());
 
         let idle = AnimState::idle();
         let real_tee_size = Chat::message_tee_size(&cfg) * 2.0;

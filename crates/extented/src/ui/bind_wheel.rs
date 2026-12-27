@@ -1,10 +1,14 @@
 //! `Bind wheel` subtab inside `Extented` settings (`Binds`, `Behavior`, `Appearance & Animations`, and live interactive preview).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use renet_game::vmath::Vec2;
 use renet_graphics::{ColorRgba, Corners};
-use renet_text::{DEFAULT_TEXT_COLOR, TEXTALIGN_MC, TEXTALIGN_ML};
+use renet_text::{DEFAULT_TEXT_COLOR, FontPreset, TEXTALIGN_MC, TEXTALIGN_ML};
 use renet_ui::{
-    BUTTONFLAG_ALL, BUTTONFLAG_LEFT, ButtonContainer, LabelProperties, LineInput, ScrollRegion,
+    BUTTONFLAG_ALL, BUTTONFLAG_LEFT, ButtonContainer, HOTKEY_ESCAPE, LabelProperties, LineInput,
+    POPUP_MARGIN, PopupMenu, PopupMenuProperties, PopupResult, ScrollRegion, ScrollRegionParams,
     UiCtx, UiId, UiRect,
 };
 
@@ -30,14 +34,134 @@ use crate::config::{
     DEFAULT_BINDWHEEL_BORDER_COLOR, ExtentedConfig, MAX_BINDWHEEL_BINDS,
 };
 use crate::features::{
-    BindWheelAnimator, hovered_sector_index, render_bind_wheel_visual, unpack_hsla_color,
+    BINDWHEEL_ICONS, BindWheelAnimator, hovered_sector_index, render_bind_wheel_visual,
+    unpack_hsla_color,
 };
+
+struct BindWheelIconPickerState {
+    search_input: LineInput,
+    scroll: ScrollRegion,
+    item_ids: Vec<UiId>,
+    picked: Option<&'static str>,
+}
+
+impl Default for BindWheelIconPickerState {
+    fn default() -> Self {
+        let search_input = LineInput::with_size(64);
+        search_input.set_empty_text(Some("Search icons..."));
+        Self {
+            search_input,
+            scroll: ScrollRegion::new(),
+            item_ids: (0..BINDWHEEL_ICONS.len())
+                .map(|_| UiId::new_unique())
+                .collect(),
+            picked: None,
+        }
+    }
+}
+
+impl PopupMenu for BindWheelIconPickerState {
+    fn render(&mut self, ui: &mut UiCtx<'_>, view: UiRect, active: bool) -> PopupResult {
+        if active && ui.ui.consume_hotkey(HOTKEY_ESCAPE) {
+            return PopupResult::CloseCurrent;
+        }
+
+        let (search_rect, rest) = view.h_split_top(ROW_HEIGHT);
+        let mut list_rect = rest.h_split_top(4.0).1;
+        ui.do_edit_box(&self.search_input, &search_rect, 11.5, Corners::ALL, &[]);
+
+        let query = self.search_input.string().trim().to_ascii_lowercase();
+        let filtered: Vec<(usize, &crate::features::BindWheelIcon)> = BINDWHEEL_ICONS
+            .iter()
+            .enumerate()
+            .filter(|(_, icon)| query.is_empty() || icon.name.contains(query.as_str()))
+            .collect();
+
+        let params = ScrollRegionParams {
+            scrollbar_thickness: 10.0,
+            scrollbar_margin: POPUP_MARGIN,
+            scrollbar_no_outer_margin: true,
+            scroll_unit: 48.0,
+            ..ScrollRegionParams::default()
+        };
+        self.scroll.begin(ui, &mut list_rect, Some(&params));
+
+        let col_gap = 4.0;
+        let row_h = 22.0;
+        let row_gap = 2.0;
+        let mut picked_icon = None;
+
+        for pair in filtered.chunks(2) {
+            let (row_rect, rest) = list_rect.h_split_top(row_h);
+            list_rect = rest.h_split_top(row_gap).1;
+            if !self.scroll.add_rect(&row_rect, false) {
+                continue;
+            }
+            let cell_w = ((row_rect.w - col_gap) * 0.5).max(40.0);
+            let (left_cell, right_rem) = row_rect.v_split_left(cell_w);
+            let right_cell = right_rem.v_split_left(col_gap).1;
+            let cells = [left_cell, right_cell];
+
+            for (col_idx, &(icon_idx, icon)) in pair.iter().enumerate() {
+                let cell = cells[col_idx];
+                let id = self.item_ids[icon_idx];
+                let hovered = active && ui.ui.hot_item() == Some(id);
+                let bg = if hovered {
+                    ColorRgba::new(1.0, 1.0, 1.0, 0.22)
+                } else {
+                    ColorRgba::new(1.0, 1.0, 1.0, 0.08)
+                };
+                cell.draw(ui.gfx, bg, Corners::ALL, 3.0);
+
+                let (icon_box, text_box) = cell.v_split_left(row_h);
+                ui.text.set_font_preset(FontPreset::IconFont);
+                ui.do_label(
+                    &icon_box,
+                    icon.glyph,
+                    12.5,
+                    TEXTALIGN_MC,
+                    &LabelProperties::default(),
+                );
+                ui.text.set_font_preset(FontPreset::DefaultFont);
+
+                let label_text = format!(":{}:", icon.name);
+                ui.do_label(
+                    &text_box,
+                    &label_text,
+                    11.5,
+                    TEXTALIGN_ML,
+                    &LabelProperties {
+                        max_width: (text_box.w - 3.0).max(10.0),
+                        stop_at_end: true,
+                        ..LabelProperties::default()
+                    },
+                );
+
+                if active && ui.do_button_logic(id, 0, &cell, BUTTONFLAG_LEFT) != 0 {
+                    picked_icon = Some(icon.name);
+                }
+            }
+        }
+
+        self.scroll.end(ui);
+
+        if let Some(name) = picked_icon {
+            self.picked = Some(name);
+            PopupResult::CloseCurrent
+        } else {
+            PopupResult::KeepOpen
+        }
+    }
+}
 
 /// Persistent UI state for the `Bind wheel` settings tab.
 pub(super) struct BindWheelUiState {
     pub selected_index: Option<usize>,
     pub name_input: LineInput,
     pub cmd_input: LineInput,
+    pub icon_picker_btn: ButtonContainer,
+    pub icon_picker_popup_id: UiId,
+    icon_picker: Rc<RefCell<BindWheelIconPickerState>>,
     pub custom_color_id: UiId,
     pub custom_color_enabled: i32,
     pub custom_color_value: u32,
@@ -85,7 +209,7 @@ pub(super) struct BindWheelUiState {
 
 impl Default for BindWheelUiState {
     fn default() -> Self {
-        let name_input = LineInput::with_size(64);
+        let name_input = LineInput::with_size(128);
         name_input.set_empty_text(Some("Name"));
         let cmd_input = LineInput::with_size(512);
         cmd_input.set_empty_text(Some("Command"));
@@ -93,6 +217,9 @@ impl Default for BindWheelUiState {
             selected_index: None,
             name_input,
             cmd_input,
+            icon_picker_btn: ButtonContainer::new(),
+            icon_picker_popup_id: UiId::new_unique(),
+            icon_picker: Rc::new(RefCell::new(BindWheelIconPickerState::default())),
             custom_color_id: UiId::new_unique(),
             custom_color_enabled: 0,
             custom_color_value: DEFAULT_BINDWHEEL_ACCENT_COLOR,
@@ -272,7 +399,9 @@ fn render_bind_editor_box(
     let mut changed = false;
 
     let name_row = next_row(&mut area);
-    let (name_lbl, name_edit) = name_row.v_split_left(120.0);
+    let (name_lbl, name_area) = name_row.v_split_left(120.0);
+    let (name_edit_gap, add_icon_rect) = name_area.v_split_right(ROW_HEIGHT);
+    let name_edit = name_edit_gap.v_split_right(4.0).0;
     ui.do_label(
         &name_lbl,
         &host.localize("Name"),
@@ -282,6 +411,36 @@ fn render_bind_editor_box(
     );
     st.name_input.set_empty_text(Some(&host.localize("Name")));
     ui.do_edit_box(&st.name_input, &name_edit, 13.0, Corners::ALL, &[]);
+    if action_button(ui, &st.icon_picker_btn, &add_icon_rect, "+", true, None) {
+        let mut picker = st.icon_picker.borrow_mut();
+        picker.picked = None;
+        picker
+            .search_input
+            .set_empty_text(Some(&host.localize("Search icons...")));
+        drop(picker);
+        ui.do_popup_menu(
+            st.icon_picker_popup_id,
+            add_icon_rect.x,
+            add_icon_rect.y + add_icon_rect.h + 2.0,
+            310.0,
+            244.0,
+            st.icon_picker.clone(),
+            PopupMenuProperties::default(),
+        );
+    }
+    ui.do_tooltip(
+        st.icon_picker_btn.id(),
+        &add_icon_rect,
+        &host.localize("Insert icon (:name:)"),
+        -1.0,
+    );
+
+    if let Some(icon_name) = st.icon_picker.borrow_mut().picked.take() {
+        let token = format!(":{icon_name}:");
+        let cur = st.name_input.cursor_offset();
+        st.name_input.insert(&token, cur);
+        st.name_input.set_cursor_offset(cur + token.len());
+    }
 
     let cmd_row = next_row(&mut area);
     let (cmd_lbl, cmd_edit) = cmd_row.v_split_left(120.0);

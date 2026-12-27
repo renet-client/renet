@@ -87,19 +87,66 @@ pub fn is_pause_or_spec_chat_command(line: &str) -> bool {
     parse_pause_or_spec_chat_command(line).is_some()
 }
 
-/// Returns true when an action should be blocked in midair based on ground, hook, and floor checks.
+/// Returns true when `me_pos` is resting on top of one collidable tee or cradled between two tees.
+pub fn is_standing_on_players(me_pos: Vec2, other_positions: &[Vec2]) -> bool {
+    const PHYSICAL_SIZE: f32 = 28.0;
+    const SINGLE_MAX_DX: f32 = PHYSICAL_SIZE * 0.90;
+    const SINGLE_MAX_DIST_SQ: f32 = (PHYSICAL_SIZE * 1.42) * (PHYSICAL_SIZE * 1.42);
+    const CRADLE_MAX_DY: f32 = PHYSICAL_SIZE * 1.45;
+    const CRADLE_MAX_DIST_SQ: f32 = (PHYSICAL_SIZE * 1.65) * (PHYSICAL_SIZE * 1.65);
+
+    let mut has_left_support = false;
+    let mut has_right_support = false;
+    for &o in other_positions {
+        let dy = o.y - me_pos.y;
+        if dy < 4.0 {
+            continue;
+        }
+        let dx_signed = o.x - me_pos.x;
+        let dx = dx_signed.abs();
+        let dist_sq = dx * dx + dy * dy;
+        if dx <= SINGLE_MAX_DX && dist_sq <= SINGLE_MAX_DIST_SQ {
+            return true;
+        }
+        if dy <= CRADLE_MAX_DY && dist_sq <= CRADLE_MAX_DIST_SQ {
+            if dx_signed <= 0.0 {
+                has_left_support = true;
+            }
+            if dx_signed >= 0.0 {
+                has_right_support = true;
+            }
+            if has_left_support && has_right_support {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Returns true when an action should be blocked in midair based on ground, hook, floor, freeze, and player-surface checks.
+#[allow(clippy::too_many_arguments)]
 pub fn should_block_midair_action(
     block_enabled: bool,
     allow_wall_hook: bool,
     allow_solid_below: bool,
+    allow_frozen: bool,
+    disallow_on_players: bool,
     is_grounded: bool,
     is_hooked_wall: bool,
     has_solid_below: bool,
+    is_frozen: bool,
+    is_on_players: bool,
 ) -> bool {
-    block_enabled
-        && !is_grounded
-        && !(allow_wall_hook && is_hooked_wall)
-        && !(allow_solid_below && has_solid_below)
+    if !block_enabled || is_grounded {
+        return false;
+    }
+    if (allow_wall_hook && is_hooked_wall) || (allow_frozen && is_frozen) {
+        return false;
+    }
+    if is_on_players {
+        return disallow_on_players;
+    }
+    !(allow_solid_below && has_solid_below)
 }
 
 #[cfg(test)]
@@ -118,13 +165,58 @@ mod tests {
     }
 
     #[test]
-    fn midair_block_respects_ground_wall_hook_and_solid_below() {
-        assert!(!should_block_midair_action(false, false, false, false, false, false));
-        assert!(!should_block_midair_action(true, false, false, true, false, false));
-        assert!(should_block_midair_action(true, false, false, false, false, false));
-        assert!(!should_block_midair_action(true, true, false, false, true, false));
-        assert!(should_block_midair_action(true, false, true, false, false, false));
-        assert!(!should_block_midair_action(true, false, true, false, false, true));
+    fn midair_block_respects_ground_wall_hook_solid_below_frozen_and_players() {
+        assert!(!should_block_midair_action(
+            false, false, false, false, false, false, false, false, false, false
+        ));
+        assert!(!should_block_midair_action(
+            true, false, false, false, false, true, false, false, false, false
+        ));
+        assert!(should_block_midair_action(
+            true, false, false, false, false, false, false, false, false, false
+        ));
+        assert!(!should_block_midair_action(
+            true, true, false, false, false, false, true, false, false, false
+        ));
+        assert!(should_block_midair_action(
+            true, false, true, false, false, false, false, false, false, false
+        ));
+        assert!(!should_block_midair_action(
+            true, false, true, false, false, false, false, true, false, false
+        ));
+        assert!(should_block_midair_action(
+            true, false, false, true, false, false, false, false, false, false
+        ));
+        assert!(!should_block_midair_action(
+            true, false, false, true, false, false, false, false, true, false
+        ));
+        // By default standing on players is treated as a surface and allowed.
+        assert!(!should_block_midair_action(
+            true, false, false, false, false, false, false, false, false, true
+        ));
+        // Disallow on players blocks standing on players even when solid_below is enabled.
+        assert!(should_block_midair_action(
+            true, false, true, false, true, false, false, true, false, true
+        ));
+        // Frozen/wall-hook overrides still allow when configured.
+        assert!(!should_block_midair_action(
+            true, false, false, true, true, false, false, false, true, true
+        ));
+    }
+
+    #[test]
+    fn standing_on_players_detects_single_and_cradle_support() {
+        let me = Vec2::new(100.0, 100.0);
+        assert!(is_standing_on_players(me, &[Vec2::new(104.0, 134.0)]));
+        // Cradled in the middle between two tees below.
+        assert!(is_standing_on_players(
+            me,
+            &[Vec2::new(72.0, 134.0), Vec2::new(128.0, 134.0)]
+        ));
+        // Side-by-side tee at same height, tee above, or single off-center tee without pair should not count.
+        assert!(!is_standing_on_players(me, &[Vec2::new(130.0, 100.0)]));
+        assert!(!is_standing_on_players(me, &[Vec2::new(100.0, 68.0)]));
+        assert!(!is_standing_on_players(me, &[Vec2::new(72.0, 134.0)]));
     }
 
     #[test]

@@ -68,6 +68,7 @@ struct NamePlateData {
     font_size_hook_strong_weak: f32,
     show_country_flag: bool,
     country_flag_texture: renet_graphics::TextureHandle,
+    show_finish_flag: bool,
     show_ping_circle: bool,
     ping: i32,
     ping_position: i32,
@@ -98,6 +99,7 @@ enum PartKind {
     ClientId { separate_line: bool },
     FriendMark,
     Name,
+    FinishFlag,
     Clan,
     HookStrongWeak,
     HookStrongWeakId,
@@ -168,6 +170,7 @@ impl Part {
                 };
             }
             PartKind::FriendMark => p.color = ColorRgba::new(1.0, 0.0, 0.0, 1.0),
+            PartKind::FinishFlag => p.color = ColorRgba::new(0.30, 0.92, 0.42, 1.0),
             PartKind::HookStrongWeak => {
                 p.texture = gs
                     .image_textures
@@ -188,6 +191,7 @@ impl Part {
                 | PartKind::ClientId { .. }
                 | PartKind::FriendMark
                 | PartKind::Name
+                | PartKind::FinishFlag
                 | PartKind::Clan
                 | PartKind::HookStrongWeakId
         )
@@ -236,6 +240,15 @@ impl Part {
                 }
                 self.color = d.color;
                 self.font_size != d.font_size || self.text != d.name
+            }
+            PartKind::FinishFlag => {
+                self.visible = d.show_finish_flag;
+                if !self.visible {
+                    return false;
+                }
+                self.color.a = d.color.a;
+                let wanted = d.font_size * 0.85;
+                (self.font_size - wanted).abs() > f32::EPSILON
             }
             PartKind::Clan => {
                 self.visible = d.show_clan;
@@ -316,6 +329,19 @@ impl Part {
                     &self.text,
                     None,
                 );
+            }
+            PartKind::FinishFlag => {
+                self.font_size = d.font_size * 0.85;
+                text.set_font_preset(FontPreset::IconFont);
+                cursor.font_size = self.font_size;
+                text.create_or_append_text_container(
+                    gfx,
+                    &mut self.container,
+                    &mut cursor,
+                    renet_ui::font_icon::FLAG_CHECKERED,
+                    None,
+                );
+                text.set_font_preset(FontPreset::DefaultFont);
             }
             PartKind::Clan => {
                 self.font_size = d.font_size_clan;
@@ -514,17 +540,18 @@ impl Part {
     }
 
     /// `Render`.
-    fn render(&self, text: &mut TextRender, gfx: &mut Graphics, pos: Vec2) {
+    fn render(&self, text: &mut TextRender, gfx: &mut Graphics, pos: Vec2, alpha_mul: f32) {
+        let mut part_color = self.color;
+        part_color.a *= alpha_mul;
         if self.is_text() {
             if !self.container.valid() {
                 return;
             }
-            let color = self.color;
-            let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.5 * self.color.a);
+            let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.5 * part_color.a);
             text.render_text_container_at(
                 gfx,
                 &self.container,
-                color,
+                part_color,
                 outline,
                 pos.x - self.size.x / 2.0,
                 pos.y - self.size.y / 2.0,
@@ -541,7 +568,7 @@ impl Part {
                 )];
                 gfx.texture_set(self.texture);
                 gfx.quads_begin();
-                gfx.set_color(self.color);
+                gfx.set_color(part_color);
                 gfx.quads_set_rotation(self.rotation);
                 gfx.quads_draw_tl(&item);
                 gfx.quads_end();
@@ -551,7 +578,7 @@ impl Part {
                 gfx.texture_set(self.texture);
                 gfx.quads_set_rotation(self.rotation);
                 gfx.quads_begin();
-                gfx.set_color(self.color);
+                gfx.set_color(part_color);
                 gfx.select_sprite(self.sprite, self.sprite_flags);
                 gfx.draw_sprite_scaled(pos.x, pos.y, self.size.x, self.size.y);
                 gfx.quads_end();
@@ -569,7 +596,7 @@ impl Part {
                     gfx.quads_set_rotation(0.0);
                     gfx.quads_set_subset(0.0, 0.0, 1.0, 1.0);
                     gfx.quads_begin();
-                    gfx.set_color(self.color);
+                    gfx.set_color(part_color);
                     gfx.quads_draw_tl(&item);
                     gfx.quads_end();
                 }
@@ -579,11 +606,11 @@ impl Part {
                     if !self.container.valid() {
                         return;
                     }
-                    let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.5 * self.color.a);
+                    let outline = ColorRgba::new(0.0, 0.0, 0.0, 0.5 * part_color.a);
                     text.render_text_container_at(
                         gfx,
                         &self.container,
-                        self.color,
+                        part_color,
                         outline,
                         pos.x - self.size.x / 2.0,
                         pos.y - self.size.y / 2.0,
@@ -596,14 +623,14 @@ impl Part {
                     let bar_w = (self.size.x - gap * (bars - 1) as f32) / bars as f32;
                     let left = pos.x - self.size.x / 2.0;
                     let bottom = pos.y + self.size.y / 2.0;
-                    let inactive = ColorRgba::new(0.6, 0.6, 0.6, 0.3 * self.color.a);
+                    let inactive = ColorRgba::new(0.6, 0.6, 0.6, 0.3 * part_color.a);
                     gfx.texture_clear();
                     gfx.quads_begin();
                     for i in 0..bars {
                         let bar_h = self.size.y * ((i + 1) as f32 / bars as f32);
                         let x = left + i as f32 * (bar_w + gap);
                         let y = bottom - bar_h;
-                        gfx.set_color(if i < active_bars { self.color } else { inactive });
+                        gfx.set_color(if i < active_bars { part_color } else { inactive });
                         gfx.quads_draw_tl(&[QuadItem::new(x, y, bar_w, bar_h)]);
                     }
                     gfx.quads_end();
@@ -611,7 +638,7 @@ impl Part {
                 _ => {
                     gfx.texture_clear();
                     gfx.quads_begin();
-                    gfx.set_color(self.color);
+                    gfx.set_color(part_color);
                     gfx.draw_circle(pos.x, pos.y, self.size.x / 1.5, 24);
                     gfx.quads_end();
                 }
@@ -650,6 +677,7 @@ impl NamePlate {
                 separate_line: false,
             },
             Name,
+            FinishFlag,
             Ping(PingSide::Right),
             NewLine,
             Clan,
@@ -694,6 +722,7 @@ impl NamePlate {
         size: Vec2,
         start: usize,
         end: usize,
+        alpha_mul: f32,
     ) {
         pos.x -= size.x / 2.0;
         for part in &self.parts[start..end] {
@@ -705,6 +734,7 @@ impl NamePlate {
                         pos.x + (part.padding.x + part.size.x) / 2.0,
                         pos.y - size.y.max(part.padding.y + part.size.y) / 2.0,
                     ),
+                    alpha_mul,
                 );
             }
             if part.visible || part.shift_on_invis {
@@ -713,7 +743,13 @@ impl NamePlate {
         }
     }
 
-    fn render(&self, text: &mut TextRender, gfx: &mut Graphics, position_bottom_middle: Vec2) {
+    fn render(
+        &self,
+        text: &mut TextRender,
+        gfx: &mut Graphics,
+        position_bottom_middle: Vec2,
+        alpha_mul: f32,
+    ) {
         assert!(self.inited, "Tried to render uninited nameplate");
         let mut position = position_bottom_middle;
         // X: Total width including padding of line, Y: Max height of line parts
@@ -723,7 +759,7 @@ impl NamePlate {
         for (i, part) in self.parts.iter().enumerate() {
             if part.new_line {
                 if !empty {
-                    self.render_line(text, gfx, position, line_size, start, i + 1);
+                    self.render_line(text, gfx, position, line_size, start, i + 1, alpha_mul);
                     position.y -= line_size.y;
                 }
                 start = i + 1;
@@ -734,7 +770,15 @@ impl NamePlate {
                 line_size.y = line_size.y.max(part.size.y + part.padding.y);
             }
         }
-        self.render_line(text, gfx, position, line_size, start, self.parts.len());
+        self.render_line(
+            text,
+            gfx,
+            position,
+            line_size,
+            start,
+            self.parts.len(),
+            alpha_mul,
+        );
         gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
     }
 }
@@ -743,6 +787,7 @@ impl NamePlate {
 pub struct NamePlates {
     name_plates: Vec<NamePlate>,
     floating_chat: crate::components::floating_chat::FloatingChatRenderer,
+    spec_dim: renet_extented::SpecNameplateDimState,
 }
 
 impl Default for NamePlates {
@@ -751,16 +796,52 @@ impl Default for NamePlates {
     }
 }
 
+struct PreparedPlate {
+    cid: usize,
+    position: Vec2,
+    offset: f32,
+    local: bool,
+    allow_typing: bool,
+    chat_alpha: f32,
+    plate_height: f32,
+    bounds: Option<renet_extented::NameplateBounds>,
+}
+
+fn player_has_map_record(ctx: &Ctx<'_>, info: &NetObjPlayerInfo) -> bool {
+    let cid = info.client_id as usize;
+    let client_data = &ctx.gs.clients[cid];
+    if ctx.client.is_sixup()
+        && ctx
+            .gs
+            .snap
+            .game_info_obj
+            .is_some_and(|g| g.game_flags & renet_protocol::game7::GAMEFLAG_RACE != 0)
+    {
+        return info.score != renet_protocol::system7::finish_time::NOT_FINISHED && info.score >= 0;
+    }
+    if ctx.gs.received_ddnet_player_finish_times {
+        return client_data.finish_time_seconds
+            != renet_protocol::system::finish_time::NOT_FINISHED_MILLIS
+            && client_data.finish_time_seconds >= 0;
+    }
+    if ctx.gs.game_info.time_score {
+        return info.score != renet_protocol::system::finish_time::NOT_FINISHED_TIMESCORE
+            && info.score >= 0;
+    }
+    false
+}
+
 impl NamePlates {
     pub fn new() -> Self {
         NamePlates {
             name_plates: (0..MAX_CLIENTS).map(|_| NamePlate::default()).collect(),
             floating_chat: Default::default(),
+            spec_dim: Default::default(),
         }
     }
 
-    /// `RenderNamePlateGame`.
-    fn render_name_plate_game(
+    /// `PrepareNamePlateGame`.
+    fn prepare_name_plate_game(
         &mut self,
         ctx: &mut Ctx<'_>,
         position: Vec2,
@@ -768,10 +849,8 @@ impl NamePlates {
         mut alpha: f32,
         draw_nameplate: bool,
         allow_typing: bool,
-    ) {
-        let Some(text) = ctx.media.text.clone() else {
-            return;
-        };
+    ) -> Option<PreparedPlate> {
+        let text = ctx.media.text.clone()?;
         let cid = info.client_id;
         let scoreboard_active = crate::components::scoreboard::is_active(ctx);
         let ext_country = ctx.gs.extented.nameplate_country != 0;
@@ -805,13 +884,17 @@ impl NamePlates {
         screen_rect.bottom_right.x += 400.0;
         screen_rect.bottom_right.y += 800.0;
         if !screen_rect.inside(GVec2::new(position.x, position.y)) {
-            return;
+            return None;
         }
 
         let cfg = ctx.client.config();
         let client_data = &ctx.gs.clients[cid as usize];
         let other_team = is_other_team(ctx.gs, cid);
         let local = info.local != 0;
+        let hide_identity = crate::gameclient::is_identity_hidden_client(ctx, cid);
+        let hide_extras = hide_identity && ctx.gs.extented.identity_hide_extras != 0;
+        let show_finish_flag =
+            ctx.gs.extented.nameplate_finish_flag != 0 && player_has_map_record(ctx, info);
 
         let show_name = (if local {
             cfg.cl_nameplates_own
@@ -820,16 +903,23 @@ impl NamePlates {
         }) != 0;
         let font_size = 18.0 + 20.0 * cfg.cl_nameplates_size as f32 / 100.0;
         let client_id_separate_line = cfg.cl_nameplates_ids_seperate_line != 0;
-        let in_menu = ctx.gs.extented.nameplate_menu_icon != 0
+        let in_menu = !hide_extras
+            && ctx.gs.extented.nameplate_menu_icon != 0
             && ctx.gs.snap.characters.get(cid as usize).is_some_and(|ch| {
                 ch.active && ch.cur.player_flags & PLAYERFLAG_IN_MENU != 0
             });
+        let display_name = crate::gameclient::mask_identity_str(ctx, &client_data.name);
+        let display_clan = if hide_extras {
+            String::new()
+        } else {
+            client_data.clan.clone()
+        };
         let mut d = NamePlateData {
             in_game: true,
             color: ColorRgba::new(1.0, 1.0, 1.0, 1.0),
             show_menu_icon: show_name && in_menu,
             show_name,
-            name: client_data.name.clone(),
+            name: display_name,
             show_friend_mark: show_name && cfg.cl_nameplates_friendmark != 0 && client_data.friend,
             show_client_id: show_name && (cfg.debug != 0 || cfg.cl_nameplates_ids != 0),
             client_id: cid,
@@ -840,8 +930,8 @@ impl NamePlates {
             },
             client_id_separate_line,
             font_size,
-            show_clan: show_name && cfg.cl_nameplates_clan != 0,
-            clan: client_data.clan.clone(),
+            show_clan: show_name && cfg.cl_nameplates_clan != 0 && !hide_extras,
+            clan: display_clan,
             font_size_clan: 18.0 + 20.0 * cfg.cl_nameplates_clan_size as f32 / 100.0,
             show_direction: false,
             dir_left: false,
@@ -853,8 +943,12 @@ impl NamePlates {
             show_hook_strong_weak_id: false,
             hook_strong_weak_id: 0,
             font_size_hook_strong_weak: 18.0 + 20.0 * cfg.cl_nameplates_strong_size as f32 / 100.0,
-            show_country_flag: ext_country && !is_local_id && country_flag_texture.is_valid(),
+            show_country_flag: !hide_extras
+                && ext_country
+                && !is_local_id
+                && country_flag_texture.is_valid(),
             country_flag_texture,
+            show_finish_flag: show_name && show_finish_flag,
             show_ping_circle: (show_name && ext_ping) || (scoreboard_active && !local),
             ping: info.latency,
             ping_position: ctx.gs.extented.nameplate_ping_position,
@@ -962,31 +1056,66 @@ impl NamePlates {
 
         let offset = cfg.cl_nameplates_offset as f32;
         let camera_center = ctx.comps.camera().center;
-        let plate_height = if draw_nameplate {
+        let (plate_height, bounds) = if draw_nameplate {
             let plate = &mut self.name_plates[cid as usize];
             plate.update(ctx.gs, &mut text, &mut gfx, camera_center, &d);
-            plate.render(&mut text, &mut gfx, position - Vec2::new(0.0, offset));
-            plate.size().y
+            let sz = plate.size();
+            let b = renet_extented::NameplateBounds {
+                client_id: cid as usize,
+                x: position.x - sz.x * 0.5,
+                y: position.y - offset - sz.y,
+                w: sz.x,
+                h: sz.y,
+                anchor_x: position.x,
+                anchor_y: position.y,
+            };
+            (sz.y, Some(b))
         } else {
-            0.0
+            (0.0, None)
         };
 
+        Some(PreparedPlate {
+            cid: cid as usize,
+            position,
+            offset,
+            local,
+            allow_typing,
+            chat_alpha,
+            plate_height,
+            bounds,
+        })
+    }
+
+    fn render_prepared_plate(&mut self, ctx: &mut Ctx<'_>, p: &PreparedPlate, alpha_mul: f32) {
+        let Some(text) = ctx.media.text.clone() else {
+            return;
+        };
+        let mut text = text.borrow_mut();
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        if p.bounds.is_some() {
+            self.name_plates[p.cid].render(
+                &mut text,
+                &mut gfx,
+                p.position - Vec2::new(0.0, p.offset),
+                alpha_mul,
+            );
+        }
         if ctx.gs.extented.floating_chat != 0 {
-            let anchor_y = if plate_height > 0.0 {
-                position.y - offset - plate_height
+            let anchor_y = if p.plate_height > 0.0 {
+                p.position.y - p.offset - p.plate_height
             } else {
-                position.y - offset.max(40.0)
+                p.position.y - p.offset.max(40.0)
             };
             self.floating_chat.render_for_client(
                 ctx,
                 &mut text,
                 &mut gfx,
-                cid as usize,
-                local,
-                allow_typing,
-                position.x,
+                p.cid,
+                p.local,
+                p.allow_typing,
+                p.position.x,
                 anchor_y,
-                chat_alpha,
+                p.chat_alpha,
             );
         }
     }
@@ -1028,6 +1157,7 @@ impl Component for NamePlates {
     fn on_render(&mut self, ctx: &mut Ctx<'_>) {
         let st = ctx.client.state();
         if st != ClientState::Online && st != ClientState::DemoPlayback {
+            self.spec_dim.reset();
             return;
         }
         let scoreboard_active = crate::components::scoreboard::is_active(ctx);
@@ -1042,6 +1172,7 @@ impl Component for NamePlates {
             || scoreboard_active;
         let floating_enabled = ctx.gs.extented.floating_chat != 0;
         if !draw_nameplate && !floating_enabled {
+            self.spec_dim.reset();
             if let Some(text_rc) = ctx.media.text.clone() {
                 let mut text = text_rc.borrow_mut();
                 let mut gfx = ctx.media.graphics.borrow_mut();
@@ -1050,28 +1181,76 @@ impl Component for NamePlates {
             return;
         }
 
+        let mut prepared = Vec::with_capacity(MAX_CLIENTS);
         for i in 0..MAX_CLIENTS {
             let Some(info) = ctx.gs.snap.player_infos[i] else {
                 continue;
             };
             let active_char = ctx.gs.snap.characters[i].active;
 
-            // Each player can also have a spectator char whose name plate is displayed independently
             if ctx.gs.clients[i].spec_char_present {
                 let render_pos = ctx.gs.clients[i].spec_char;
-                self.render_name_plate_game(
+                if let Some(p) = self.prepare_name_plate_game(
                     ctx,
                     render_pos,
                     &info,
                     0.4,
                     draw_nameplate,
                     !active_char,
-                );
+                ) {
+                    if active_char {
+                        self.render_prepared_plate(ctx, &p, 1.0);
+                    } else {
+                        prepared.push(p);
+                    }
+                }
             }
-            // Only render name plates for active characters
             if active_char {
                 let render_pos = ctx.gs.clients[i].render_pos;
-                self.render_name_plate_game(ctx, render_pos, &info, 1.0, draw_nameplate, true);
+                if let Some(p) = self.prepare_name_plate_game(
+                    ctx,
+                    render_pos,
+                    &info,
+                    1.0,
+                    draw_nameplate,
+                    true,
+                ) {
+                    prepared.push(p);
+                }
+            }
+        }
+
+        let dummy = ctx.client.cl_dummy();
+        let spec = ctx.gs.snap.spec_info;
+        let spec_active = spec.active || st == ClientState::DemoPlayback;
+        let cursor_world = if spec.active && spec.spectator_id < 0 {
+            ctx.comps.controls().mouse_pos[dummy]
+        } else {
+            ctx.comps.camera().center + ctx.comps.controls().mouse_pos[dummy]
+        };
+        let bounds: Vec<renet_extented::NameplateBounds> =
+            prepared.iter().filter_map(|p| p.bounds).collect();
+        let dim = self.spec_dim.solve(
+            ctx.client.render_frame_time(),
+            ctx.gs.extented.nameplate_spec_dim != 0,
+            spec_active,
+            cursor_world.x,
+            cursor_world.y,
+            &bounds,
+        );
+
+        for p in &prepared {
+            if dim.focused_client == Some(p.cid) {
+                continue;
+            }
+            let alpha_mul = dim.alphas.get(p.cid).copied().unwrap_or(1.0);
+            self.render_prepared_plate(ctx, p, alpha_mul);
+        }
+        if let Some(focus_cid) = dim.focused_client {
+            for p in &prepared {
+                if p.cid == focus_cid {
+                    self.render_prepared_plate(ctx, p, 1.0);
+                }
             }
         }
 
@@ -1153,18 +1332,30 @@ pub fn render_name_plate_preview(
     color.a = 1.0;
 
     let show_name = cfg.cl_nameplates != 0 || cfg.cl_nameplates_own != 0;
-    let name = trim_utf8(if dummy == 0 {
+    let hide_preview =
+        ctx.gs.extented.identity_hide != 0 && (dummy == 0 || ctx.gs.extented.identity_hide_dummy != 0);
+    let raw_name = trim_utf8(if dummy == 0 {
         ctx.client.player_name()
     } else {
         ctx.client.dummy_name()
     });
-    let client_id_separate_line = cfg.cl_nameplates_ids_seperate_line != 0;
-    let mut clan = trim_utf8(if dummy == 0 {
-        &cfg.player_clan
+    let name = if hide_preview && ctx.gs.extented.identity_hide_name != 0 {
+        renet_extented::resolve_identity_alias(&ctx.gs.extented).to_owned()
     } else {
-        &cfg.dummy_clan
-    });
-    if clan.is_empty() {
+        raw_name
+    };
+    let client_id_separate_line = cfg.cl_nameplates_ids_seperate_line != 0;
+    let hide_preview_extras = hide_preview && ctx.gs.extented.identity_hide_extras != 0;
+    let mut clan = if hide_preview_extras {
+        String::new()
+    } else {
+        trim_utf8(if dummy == 0 {
+            &cfg.player_clan
+        } else {
+            &cfg.dummy_clan
+        })
+    };
+    if clan.is_empty() && !hide_preview_extras {
         clan = "Clan Name".to_owned();
     }
 
@@ -1207,7 +1398,7 @@ pub fn render_name_plate_preview(
         },
         client_id_separate_line,
         font_size,
-        show_clan: show_name && cfg.cl_nameplates_clan != 0,
+        show_clan: show_name && cfg.cl_nameplates_clan != 0 && !hide_preview_extras,
         clan,
         font_size_clan,
         show_direction: cfg.cl_show_direction != 0,
@@ -1220,8 +1411,9 @@ pub fn render_name_plate_preview(
         show_hook_strong_weak_id: cfg.cl_nameplates_strong == 2,
         hook_strong_weak_id: dummy,
         font_size_hook_strong_weak,
-        show_country_flag: ext_country && country_flag_texture.is_valid(),
+        show_country_flag: !hide_preview_extras && ext_country && country_flag_texture.is_valid(),
         country_flag_texture,
+        show_finish_flag: show_name && ctx.gs.extented.nameplate_finish_flag != 0,
         show_ping_circle: show_name && ext_ping,
         ping: (1 + dummy) * 25,
         ping_position: ctx.gs.extented.nameplate_ping_position,
@@ -1241,13 +1433,20 @@ pub fn render_name_plate_preview(
     }
 
     let mut tee_render_info = renet_render::render_tools::TeeRenderInfo::default();
-    let skin = if dummy == 0 {
+    let hide_preview_skin = hide_preview && ctx.gs.extented.identity_hide_skin != 0;
+    let skin = if hide_preview_skin {
+        ctx.comps.skins().find(&cfg, "default")
+    } else if dummy == 0 {
         ctx.comps.skins().find(&cfg, &cfg.player_skin)
     } else {
         ctx.comps.skins().find(&cfg, &cfg.dummy_skin)
     };
     tee_render_info.apply(&skin);
-    if dummy == 0 {
+    if hide_preview_skin {
+        tee_render_info.custom_colored_skin = true;
+        tee_render_info.color_body = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+        tee_render_info.color_feet = ColorRgba::new(1.0, 1.0, 1.0, 1.0);
+    } else if dummy == 0 {
         tee_render_info.apply_colors(
             cfg.player_use_custom_color != 0,
             cfg.player_color_body as i32,
@@ -1285,7 +1484,9 @@ pub fn render_name_plate_preview(
     } else {
         normalize(delta_position)
     };
-    let tee_emote = if distance < INTERACTION_DISTANCE {
+    let tee_emote = if hide_preview_extras {
+        renet_protocol::game::EMOTE_NORMAL
+    } else if distance < INTERACTION_DISTANCE {
         renet_protocol::game::EMOTE_HAPPY
     } else if dummy != 0 {
         cfg.dummy_default_eyes
@@ -1306,6 +1507,6 @@ pub fn render_name_plate_preview(
         );
     }
     position.y -= cfg.cl_nameplates_offset as f32;
-    name_plate.render(ui.text, ui.gfx, position);
+    name_plate.render(ui.text, ui.gfx, position, 1.0);
     name_plate.reset(ui.text, ui.gfx);
 }

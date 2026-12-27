@@ -5,23 +5,30 @@ use renet_ui::{ButtonContainer, ScrollRegion, UiCtx, UiId, UiRect};
 
 use super::ExtentedUiHost;
 use super::widgets::{
-    ExtEditBoxState, ROW_HEIGHT, SectionBoxHelp, SectionBoxOptions, begin_section_box,
-    ext_checkbox, ext_edit_box, next_row,
+    ExtEditBoxState, ExtSliderState, ROW_HEIGHT, SectionBoxHelp, SectionBoxOptions,
+    begin_section_box, ext_checkbox, ext_edit_box, ext_slider, next_row,
 };
 use crate::commands::{
     CMD_AUTO_REPLY_MUTED, CMD_AUTO_REPLY_MUTED_TEXT, CMD_AUTO_REPLY_TABBED,
-    CMD_AUTO_REPLY_TABBED_TEXT, CMD_DESKTOP_NOTIFY, CMD_DESKTOP_NOTIFY_ALERT,
+    CMD_AUTO_REPLY_TABBED_TEXT, CMD_AUTO_VOTE_FAR, CMD_AUTO_VOTE_FAR_TAG, CMD_AUTO_VOTE_FAR_TEXT,
+    CMD_AUTO_VOTE_FAR_TIME, CMD_DESKTOP_NOTIFY, CMD_DESKTOP_NOTIFY_ALERT,
     CMD_DESKTOP_NOTIFY_FINISH, CMD_DESKTOP_NOTIFY_FREEZE_ALONE, CMD_DESKTOP_NOTIFY_FRIEND_JOIN,
     CMD_DESKTOP_NOTIFY_HOOKED, CMD_DESKTOP_NOTIFY_MENTION, CMD_DESKTOP_NOTIFY_MOVED,
     CMD_DESKTOP_NOTIFY_VOTE, CMD_KEEP_FAILED_VOTE_REASON, CMD_VOTE_QUEUE,
 };
 use crate::config::ExtentedConfig;
-use crate::features::{DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT};
+use crate::features::{
+    DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT, DEFAULT_AUTO_VOTE_FAR_TEXT,
+};
 
 /// Persistent widget IDs for the `Voting` and `Desktop notifications` sections in `QoL`.
 pub(super) struct QolExtraUiState {
     pub keep_vote_reason_id: UiId,
     pub vote_queue_id: UiId,
+    pub auto_vote_far_id: UiId,
+    pub auto_vote_far_time: ExtSliderState,
+    pub auto_vote_far_tag_id: UiId,
+    pub auto_vote_far_text: ExtEditBoxState,
     pub dn_help_button: ButtonContainer,
     pub dn_enable_id: UiId,
     pub dn_mention_id: UiId,
@@ -49,9 +56,17 @@ impl Default for QolExtraUiState {
         ar_muted_text
             .input
             .set_empty_text(Some(DEFAULT_AUTO_REPLY_MUTED_TEXT));
+        let auto_vote_far_text = ExtEditBoxState::default();
+        auto_vote_far_text
+            .input
+            .set_empty_text(Some(DEFAULT_AUTO_VOTE_FAR_TEXT));
         Self {
             keep_vote_reason_id: UiId::new_unique(),
             vote_queue_id: UiId::new_unique(),
+            auto_vote_far_id: UiId::new_unique(),
+            auto_vote_far_time: ExtSliderState::default(),
+            auto_vote_far_tag_id: UiId::new_unique(),
+            auto_vote_far_text,
             dn_help_button: ButtonContainer::new(),
             dn_enable_id: UiId::new_unique(),
             dn_mention_id: UiId::new_unique(),
@@ -79,12 +94,14 @@ pub(super) fn render_voting_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let auto_on = cfg.auto_vote_far != 0;
+    let rows = 3 + 3 * usize::from(auto_on);
     let (mut area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Voting"),
-        2,
+        rows,
         SectionBoxOptions::default(),
         host,
     );
@@ -115,6 +132,60 @@ pub(super) fn render_voting_box(
         &queue_row,
         ROW_HEIGHT,
         &CMD_VOTE_QUEUE,
+    );
+
+    let auto_row = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.auto_vote_far_id,
+        &host.localize("Auto vote F4 when far"),
+        &mut cfg.auto_vote_far,
+        &auto_row,
+        ROW_HEIGHT,
+        &CMD_AUTO_VOTE_FAR,
+    );
+    if !auto_on {
+        return changed;
+    }
+
+    let time_row = next_row(&mut area).v_split_left(14.0).1;
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.auto_vote_far_time,
+        &mut cfg.auto_vote_far_time,
+        &time_row,
+        &host.localize("Minimum race time"),
+        1,
+        60,
+        0,
+        " min",
+        &CMD_AUTO_VOTE_FAR_TIME,
+    );
+
+    let tag_row = next_row(&mut area).v_split_left(14.0).1;
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.auto_vote_far_tag_id,
+        &host.localize("Tag vote caller"),
+        &mut cfg.auto_vote_far_tag,
+        &tag_row,
+        ROW_HEIGHT,
+        &CMD_AUTO_VOTE_FAR_TAG,
+    );
+
+    let text_row = next_row(&mut area).v_split_left(14.0).1;
+    changed |= ext_edit_box(
+        ui,
+        host,
+        &state.auto_vote_far_text,
+        &text_row,
+        &host.localize("Chat message"),
+        &mut cfg.auto_vote_far_text,
+        Corners::ALL,
+        &CMD_AUTO_VOTE_FAR_TEXT,
     );
 
     changed

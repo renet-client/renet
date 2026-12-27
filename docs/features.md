@@ -58,6 +58,7 @@ Shows a vertical indicator from your tee up to its maximum jump apex so you can 
 - **Dynamic FOV**: dynamically scales camera zoom according to speed with adjustable **Dynamic FOV amount** and **Dynamic FOV smoothness** without altering your base zoom level.
 - **Smooth freeview camera**: applies smooth easing to freeview spectator/demo camera movement with configurable **Freeview smoothness**.
 - **Smooth spectator target transition**: smoothly glides the camera (and zoom) without abrupt snaps when switching spectator targets, toggling between freeview, player-follow, and multi-view modes, or entering and exiting spectate mode, with an adjustable **Transition smoothness** slider.
+- **Smooth camera on death**: holds the camera at your death position while dead and smoothly glides to your respawn point when you respawn, with an adjustable **Death transition smoothness** slider.
 - **Smooth zoom**: smoothly eases camera zoom transitions toward each zoom step without shrinking the step size, with an adjustable **Zoom smoothness** slider.
 - **Instant zoom reverse**: snaps zoom velocity cleanly when reversing zoom direction.
 
@@ -75,6 +76,7 @@ Displays sent chat messages in rounded rectangles directly above each player's n
 
 Displays incoming chat mentions and whispers as compact stacked on-screen bubbles (up to 4 at once) with each sender's tee portrait, colored name, and truncated message preview:
 
+- **Disable when visible in floating chat** (enabled by default): automatically hides the on-screen mention bubble when **Floating chat** is enabled and the sender's floating bubble is already visible on screen.
 - Configure **Bubble font size**, **Bubble horizontal position**, **Bubble vertical position**, and **Bubble disappear time** (`1–15 s`).
 
 ### HUD
@@ -166,15 +168,16 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - **Always show cursor in TAB**: automatically unlocks the cursor whenever you open the scoreboard.
 - **Select hammer on connect**: automatically switches to Hammer when connecting to a server.
 - **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active.
-- **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others).
-- **Close chat on position change**: automatically closes open chat input (preserving drafts if **Save chat draft** is enabled) when your tee's server coordinates shift.
+- **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others), with an optional **Only if player is frozen** filter.
+- **Close chat on position change**: automatically closes open chat input (preserving drafts if **Save chat draft** is enabled) when your tee's server coordinates shift, with an optional **Only if player is frozen** filter.
+- **Close pause menu on position change**: automatically closes the in-game pause menu when your tee's server coordinates shift, with an optional **Only if player is frozen** filter.
 - **Show muted icon in TAB**: displays a red muted icon next to the nicknames of players you have muted in the scoreboard.
 - **Log muted player messages in console**: logs messages sent by muted players to the client console while keeping them hidden from the in-game chat.
 
 ### Accidental press protection
 
-- **Block pause in midair**: blocks `/pause` and `/spec` commands whenever your tee is not on the ground (does not block unpausing or exiting spectator mode), with independent options to **Allow when hooked to wall**, **Allow when solid surface below** (hookable or unhookable solid blocks directly beneath your tee with no freeze/death obstacles in the way), and **Notify in notification center** (shown when **Notification center** is enabled).
-- **Block chat in midair**: blocks opening chat input while your tee is not on the ground, with its own **Allow when hooked to wall**, **Allow when solid surface below**, and **Notify in notification center** options.
+- **Block pause in midair**: blocks `/pause` and `/spec` commands whenever your tee is not on the ground (does not block unpausing or exiting spectator mode; standing on top of other players is treated as a surface by default), with independent options to **Allow when hooked to wall**, **Allow when solid surface below** (hookable or unhookable solid blocks directly beneath your tee with no freeze/death obstacles in the way), **Allow when frozen** (permits pausing/spectating even in midair while your tee is frozen), **Disallow on players** (blocks pausing/spectating while standing on one or more players), and **Notify in notification center** (shown when **Notification center** is enabled).
+- **Block chat in midair**: blocks opening chat input while your tee is not on the ground (standing on other players is allowed by default), with its own **Allow when hooked to wall**, **Allow when solid surface below**, **Allow when frozen**, **Disallow on players**, and **Notify in notification center** options.
 
 ### Voting
 
@@ -244,7 +247,7 @@ Configurable chat improvements with individual switches for every option:
 - **Command suggestions on `/`**: typing `/` or `/prefix` opens a navigable list of server commands above the input line that you can browse with **Up**/**Down** arrows, scroll/hover/click with the mouse, or insert via **Tab** / **Enter**, plus shows parameter and description hints while typing arguments.
 - **Fix wrong layout in `/commands`**: automatically converts a `/command` typed in the wrong keyboard layout (such as `/еуфь 86` -> `/team 86`) when it matches a server command, leaving command arguments and ordinary chat messages untouched, and shows matching suggestions while typing.
 - **Show active keyboard layout**: displays a live layout code badge (such as `EN`, `RU`, `DE`) to the left of the chat prefix (`All:` / `Team:`) and shifts the input line slightly right, updating automatically when you switch OS layouts.
-- **Save chat draft**: preserves unfinished message text when closing chat and restores it the next time you open chat until the message is sent; includes an optional **Share between all and team chat** toggle to carry one shared draft between all chat and team chat instead of keeping them separate.
+- **Save chat draft**: preserves unfinished message text when closing chat and restores it the next time you open chat until the message is sent; includes **Share between all and team chat** to carry one shared draft across both modes, a **Reset draft after** timer (`0–3600 s`, defaulting to `300 s` / 5 minutes, `0` disables auto-reset), and optional **Notify when draft saved** and **Notify when draft reset** toggles for the notification center.
 - **Chat scroll** & **Scrollbar position**: lets you hover over open chat and scroll through the full current server session history with the mouse wheel or by dragging/clicking the scrollbar, and lets you place the scrollbar on the **Left** or **Right**. Session history is stored temporarily only for your active server connection and deleted when you disconnect or exit the game.
 - **Smooth chat animations**: separate toggles to animate opening/closing/expanding the chat, incoming and shifted chat feed messages, per-character typing and erasing transitions in the input line, and smooth cursor movement.
 
@@ -256,7 +259,7 @@ Translates both incoming chat messages and your own outgoing messages into any t
 - **Your language**: choose **As in client** (follows your active client language automatically) or pick any language supported by the client for incoming translations.
 - **Translate command**: configure the outgoing command prefix (default `!t`). Start a message with `<command> <ISO 639-1 language code> <message>` (for example `!t en Привет`, `!t ru Hello`, `!t de Привет`, or regional codes like `zh-CN`, `zh-TW`, `pt-BR`) and press **Enter** to translate before sending, or bind **Open translate chat** in **Controls** to open chat with the command pre-filled. While translating, the input shows **Translating...**; closing chat or editing/erasing cancels the request and restores your text. Once ready, the translated text replaces your input without the prefix so you can review, edit, or undo back to the original text via `Ctrl+Z` (or a custom bind in **Controls**).
 - **Instant send**: when enabled, using the translate command closes the chat immediately and sends the translated message automatically as soon as the translation finishes.
-- **Right-click Translate action**: right-click any message bubble (or multi-select several messages) and click **Translate** to translate in place or toggle back to the original text.
+- **Right-click Translate action**: right-click any message bubble (or multi-select several messages) and click **Translate** to translate in place; right-clicking an already translated message offers **Revert <ISO>** (or **Revert err** if no source language was detected) to restore the original text.
 
 ## Bind wheel
 
@@ -265,6 +268,7 @@ A customizable radial command wheel with highlighted target sectors, opening ani
 ### Binds & Interactive Preview
 
 - Add, update, duplicate, reorder (**Move prev** / **Move next**), delete, or clear up to `64` console-command entries, each with an optional custom sector highlight color and per-bind **Hide command** toggle.
+- Add icons inside bind names using the **+** button next to **Name** to pick from a searchable icon list, or type `:name:` tokens directly (for example `:hammer:`, `:heart:`, `:star:`, `:skull:`).
 - Configure **Open bind wheel** and **Toggle bind wheel** keys in **Settings → Controls → ReNet Extented** (left-click executes the hovered bind).
 - Hovering any sector in the live preview or in game highlights that exact sector area inside the ring and displays the bind's name and console command in the center deadzone. Left-click a sector in preview to edit it, right-click another sector to swap positions, or middle-click to select without overwriting the text fields.
 

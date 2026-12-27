@@ -102,7 +102,8 @@ pub fn with_ui<R>(
     let stand_in = renet_client::UiStandInInput::snapshot(&*ctx.client.input);
     let mut input: Box<dyn EngineInput> =
         std::mem::replace(&mut ctx.client.input, Box::new(stand_in));
-    let r = {
+    let was_ui_sounds = ctx.gs.extented.menu_ui_sounds != 0;
+    let (r, sound_events, sound_previews) = {
         let mut gfx = gfx_rc.borrow_mut();
         let mut text = text_rc.borrow_mut();
         let mut ui = ctx.media.ui.borrow_mut();
@@ -123,10 +124,16 @@ pub fn with_ui<R>(
                 menu_anim_settings: ext.menu_anim_settings != 0,
                 menu_anim_other: ext.menu_anim_other != 0,
             };
+            ui.ui_sounds_enabled = ext.menu_ui_sounds != 0;
         }
         let mut ui_input = EngineUiInput(&mut *input);
-        let mut uictx = ui.ctx(&mut gfx, &mut text, &mut ui_input, &ui_client);
-        f(&mut uictx, ctx)
+        let r = {
+            let mut uictx = ui.ctx(&mut gfx, &mut text, &mut ui_input, &ui_client);
+            f(&mut uictx, ctx)
+        };
+        let events = ui.take_sound_events();
+        let previews = ui.take_sound_previews();
+        (r, events, previews)
     };
     let stand_in = std::mem::replace(&mut ctx.client.input, input);
     // `SetActiveJoystick` from the UI pass, applied to the real input
@@ -134,6 +141,24 @@ pub fn with_ui<R>(
         && let Some(guid) = ctx.client.input.set_active_joystick(index)
     {
         ctx.client.config_mut().inp_controller_guid = guid;
+    }
+    let now_ui_sounds = ctx.gs.extented.menu_ui_sounds != 0;
+    if !sound_events.is_empty() || !sound_previews.is_empty() || (!was_ui_sounds && now_ui_sounds) {
+        let storage = ctx.client.storage.clone();
+        let cfg = ctx.client.config().clone();
+        let sound = ctx.media.sound.borrow();
+        let mut events = sound_events;
+        if !was_ui_sounds && now_ui_sounds {
+            events.push(renet_ui::UiSoundKind::Checkbox);
+        }
+        ctx.gs
+            .ui_sounds
+            .play_events(&sound, &storage, &cfg, &ctx.gs.extented, &events);
+        for clip_choice in sound_previews {
+            ctx.gs
+                .ui_sounds
+                .play_preview(&sound, &storage, &cfg, &ctx.gs.extented, clip_choice);
+        }
     }
     Some(r)
 }

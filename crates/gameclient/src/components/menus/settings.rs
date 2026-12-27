@@ -31,7 +31,8 @@ pub const SETTINGS_SOUND: i32 = 7;
 pub const SETTINGS_DDNET: i32 = 8;
 pub const SETTINGS_EXTENTED: i32 = 9;
 pub const SETTINGS_ASSETS: i32 = 10;
-pub const SETTINGS_CREDITS: i32 = 11;
+pub const SETTINGS_PROFILES: i32 = 11;
+pub const SETTINGS_CREDITS: i32 = 12;
 
 /// `CONFIG_FILE`.
 const CONFIG_FILE: &str = "settings_ddnet.cfg";
@@ -63,6 +64,7 @@ pub struct SettingsState {
     pub(super) appearance: super::settings_appearance::AppearanceState,
     pub(super) controls: super::settings_controls::ControlsState,
     pub(super) assets: super::settings_assets::AssetsState,
+    pub(super) profiles: super::settings_profiles::ProfilesState,
     pub(super) extented: renet_extented::ExtentedUiState,
 }
 
@@ -90,6 +92,7 @@ impl Default for SettingsState {
             appearance: Default::default(),
             controls: Default::default(),
             assets: Default::default(),
+            profiles: Default::default(),
             extented: Default::default(),
         }
     }
@@ -196,6 +199,7 @@ impl Menus {
             localize("DDNet"),
             localize("Extented"),
             localize("Assets"),
+            localize("Profiles"),
             localize("Credits"),
         ];
 
@@ -253,6 +257,7 @@ impl Menus {
             SETTINGS_SOUND => POS_SETTINGS_SOUND,
             SETTINGS_DDNET => POS_SETTINGS_DDNET,
             SETTINGS_ASSETS => POS_SETTINGS_ASSETS,
+            SETTINGS_PROFILES => POS_SETTINGS_TEE,
             SETTINGS_EXTENTED => POS_SETTINGS_EXTENTED,
             SETTINGS_CREDITS => POS_SETTINGS_CREDITS,
             _ => panic!("ui_settings_page invalid"),
@@ -274,6 +279,7 @@ impl Menus {
             SETTINGS_APPEARANCE => self.render_settings_appearance(ui, ctx, main_view),
             SETTINGS_CONTROLS => self.render_settings_controls(ui, ctx, main_view),
             SETTINGS_ASSETS => self.render_settings_assets(ui, ctx, main_view),
+            SETTINGS_PROFILES => self.render_settings_profiles(ui, ctx, main_view),
             SETTINGS_DDNET => self.render_settings_ddnet(ui, ctx, main_view),
             SETTINGS_EXTENTED => self.render_settings_extented(ui, ctx, main_view),
             SETTINGS_CREDITS => self.render_settings_credits(ui, ctx, main_view),
@@ -1814,6 +1820,15 @@ Based on DDRace by the DDRace developers,";
         }
 
         let mut st = std::mem::take(&mut self.settings.extented);
+        let prev_identity = (
+            ctx.gs.extented.identity_hide,
+            ctx.gs.extented.identity_hide_dummy,
+            ctx.gs.extented.identity_hide_name,
+            ctx.gs.extented.identity_hide_alias.clone(),
+            ctx.gs.extented.identity_hide_skin,
+            ctx.gs.extented.identity_hide_messages,
+            ctx.gs.extented.identity_hide_extras,
+        );
         let mut ext_cfg = std::mem::take(&mut ctx.gs.extented);
         let mut host = Host {
             menus: self,
@@ -1821,10 +1836,21 @@ Based on DDRace by the DDRace developers,";
             font_changed: false,
         };
         renet_extented::render_settings_extented(ui, main_view, &mut st, &mut ext_cfg, &mut host);
+        let identity_changed = (
+            ext_cfg.identity_hide,
+            ext_cfg.identity_hide_dummy,
+            ext_cfg.identity_hide_name,
+            ext_cfg.identity_hide_alias.clone(),
+            ext_cfg.identity_hide_skin,
+            ext_cfg.identity_hide_messages,
+            ext_cfg.identity_hide_extras,
+        ) != prev_identity;
         let font_changed = host.font_changed;
         host.ctx.gs.extented = ext_cfg;
-        if font_changed {
-            ui.on_window_resize();
+        if font_changed || identity_changed {
+            if font_changed {
+                ui.on_window_resize();
+            }
             host.ctx
                 .cmds
                 .push_top(|gc, client| client.on_window_resize(gc));

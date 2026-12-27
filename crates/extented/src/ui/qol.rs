@@ -10,21 +10,27 @@ use super::widgets::{
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
-    CMD_AUTO_SELECT_HAMMER, CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW, CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
-    CMD_BLOCK_CHAT_IN_AIR, CMD_BLOCK_CHAT_NOTIFY, CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
-    CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK, CMD_BLOCK_PAUSE_IN_AIR, CMD_BLOCK_PAUSE_NOTIFY,
+    CMD_AUTO_SELECT_HAMMER, CMD_BLOCK_CHAT_ALLOW_FROZEN, CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
+    CMD_BLOCK_CHAT_ALLOW_WALL_HOOK, CMD_BLOCK_CHAT_DISALLOW_ON_PLAYERS, CMD_BLOCK_CHAT_IN_AIR,
+    CMD_BLOCK_CHAT_NOTIFY, CMD_BLOCK_PAUSE_ALLOW_FROZEN, CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
+    CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK, CMD_BLOCK_PAUSE_DISALLOW_ON_PLAYERS, CMD_BLOCK_PAUSE_IN_AIR,
+    CMD_BLOCK_PAUSE_NOTIFY,
     CMD_CHAT_ACCENT_STRIPE, CMD_CHAT_ACTIONS, CMD_CHAT_ANIM_CURSOR,
     CMD_CHAT_ANIM_MESSAGES, CMD_CHAT_ANIM_OPEN, CMD_CHAT_ANIM_TYPING,
     CMD_CHAT_BUBBLE_CUSTOM_OPACITY, CMD_CHAT_BUBBLE_GAP, CMD_CHAT_BUBBLE_OPACITY,
-    CMD_CHAT_BUBBLE_ROUNDING, CMD_CHAT_COMMAND_HINTS, CMD_CHAT_DRAFT_SHARE_MODES,
+    CMD_CHAT_BUBBLE_ROUNDING, CMD_CHAT_COMMAND_HINTS, CMD_CHAT_DRAFT_RESET_NOTIFY,
+    CMD_CHAT_DRAFT_RESET_SECS, CMD_CHAT_DRAFT_SAVED_NOTIFY, CMD_CHAT_DRAFT_SHARE_MODES,
     CMD_CHAT_FIX_LAYOUT, CMD_CHAT_HIDE_IDS, CMD_CHAT_LOG_MUTED, CMD_CHAT_MULTI_SELECT,
     CMD_CHAT_PLAYER_PICKER,
     CMD_CHAT_SAVE_DRAFT, CMD_CHAT_SCROLL, CMD_CHAT_SCROLLBAR_SIDE, CMD_CHAT_SHOW_LAYOUT,
     CMD_CHAT_STRIP_ECHO_DASH, CMD_CHAT_STRIP_SERVER_PREFIX, CMD_CHAT_TEXT_SELECT,
     CMD_CHAT_TRANSLATE_CMD, CMD_CHAT_TRANSLATE_INSTANT, CMD_CHAT_TRANSLATE_LIBRE_KEY,
     CMD_CHAT_TRANSLATE_LIBRE_URL, CMD_CHAT_TRANSLATE_PROVIDER, CMD_CHAT_TRANSLATE_TARGET,
-    CMD_CLOSE_CHAT_ON_MOVE, CMD_HIDE_CHAT_STATUS, CMD_HIDE_JOIN_MOTD,
+    CMD_CLOSE_CHAT_ON_MOVE, CMD_CLOSE_CHAT_ON_MOVE_ONLY_FROZEN, CMD_CLOSE_MENU_ON_MOVE,
+    CMD_CLOSE_MENU_ON_MOVE_ONLY_FROZEN, CMD_FREEZE_KILL, CMD_FREEZE_KILL_ON_GROUND,
+    CMD_HIDE_CHAT_STATUS, CMD_HIDE_JOIN_MOTD,
     CMD_SCOREBOARD_ALWAYS_CURSOR, CMD_SCOREBOARD_SHOW_MUTED, CMD_UNPAUSE_ON_MOVE,
+    CMD_UNPAUSE_ON_MOVE_ONLY_FROZEN,
 };
 use crate::config::ExtentedConfig;
 use crate::features::{
@@ -37,10 +43,14 @@ pub(super) struct AccidentalPressUiState {
     pub pause_air_id: UiId,
     pub pause_wall_hook_id: UiId,
     pub pause_solid_below_id: UiId,
+    pub pause_frozen_id: UiId,
+    pub pause_players_id: UiId,
     pub pause_notify_id: UiId,
     pub chat_air_id: UiId,
     pub chat_wall_hook_id: UiId,
     pub chat_solid_below_id: UiId,
+    pub chat_frozen_id: UiId,
+    pub chat_players_id: UiId,
     pub chat_notify_id: UiId,
 }
 
@@ -50,10 +60,14 @@ impl Default for AccidentalPressUiState {
             pause_air_id: UiId::new_unique(),
             pause_wall_hook_id: UiId::new_unique(),
             pause_solid_below_id: UiId::new_unique(),
+            pause_frozen_id: UiId::new_unique(),
+            pause_players_id: UiId::new_unique(),
             pause_notify_id: UiId::new_unique(),
             chat_air_id: UiId::new_unique(),
             chat_wall_hook_id: UiId::new_unique(),
             chat_solid_below_id: UiId::new_unique(),
+            chat_frozen_id: UiId::new_unique(),
+            chat_players_id: UiId::new_unique(),
             chat_notify_id: UiId::new_unique(),
         }
     }
@@ -79,6 +93,9 @@ pub(super) struct EnhancedChatUiState {
     pub show_layout_id: UiId,
     pub save_draft_id: UiId,
     pub draft_share_modes_id: UiId,
+    pub draft_reset_secs: ExtSliderState,
+    pub draft_saved_notify_id: UiId,
+    pub draft_reset_notify_id: UiId,
     pub scroll_id: UiId,
     pub scrollbar_side_toggle: ExtToggleSelectorState,
     pub anim_open_id: UiId,
@@ -108,6 +125,9 @@ impl Default for EnhancedChatUiState {
             show_layout_id: UiId::new_unique(),
             save_draft_id: UiId::new_unique(),
             draft_share_modes_id: UiId::new_unique(),
+            draft_reset_secs: ExtSliderState::default(),
+            draft_saved_notify_id: UiId::new_unique(),
+            draft_reset_notify_id: UiId::new_unique(),
             scroll_id: UiId::new_unique(),
             scrollbar_side_toggle: ExtToggleSelectorState::default(),
             anim_open_id: UiId::new_unique(),
@@ -233,12 +253,17 @@ fn render_misc_box(
     cfg: &mut ExtentedConfig,
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
+    let rows = 10
+        + usize::from(cfg.unpause_on_move != 0)
+        + usize::from(cfg.close_chat_on_move != 0)
+        + usize::from(cfg.close_menu_on_move != 0)
+        + usize::from(cfg.freeze_kill != 0);
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
         col,
         &host.localize("Misc"),
-        8,
+        rows,
         SectionBoxOptions::default(),
         host,
     );
@@ -313,6 +338,19 @@ fn render_misc_box(
         ROW_HEIGHT,
         &CMD_UNPAUSE_ON_MOVE,
     );
+    if cfg.unpause_on_move != 0 {
+        let sub_row = next_row(&mut box_area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.unpause_on_move_only_frozen_id,
+            &host.localize("Only if player is frozen"),
+            &mut cfg.unpause_on_move_only_frozen,
+            &sub_row,
+            ROW_HEIGHT,
+            &CMD_UNPAUSE_ON_MOVE_ONLY_FROZEN,
+        );
+    }
 
     let close_chat_row = next_row(&mut box_area);
     changed |= ext_checkbox(
@@ -325,6 +363,44 @@ fn render_misc_box(
         ROW_HEIGHT,
         &CMD_CLOSE_CHAT_ON_MOVE,
     );
+    if cfg.close_chat_on_move != 0 {
+        let sub_row = next_row(&mut box_area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.close_chat_on_move_only_frozen_id,
+            &host.localize("Only if player is frozen"),
+            &mut cfg.close_chat_on_move_only_frozen,
+            &sub_row,
+            ROW_HEIGHT,
+            &CMD_CLOSE_CHAT_ON_MOVE_ONLY_FROZEN,
+        );
+    }
+
+    let close_menu_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.close_menu_on_move_id,
+        &host.localize("Close pause menu on position change"),
+        &mut cfg.close_menu_on_move,
+        &close_menu_row,
+        ROW_HEIGHT,
+        &CMD_CLOSE_MENU_ON_MOVE,
+    );
+    if cfg.close_menu_on_move != 0 {
+        let sub_row = next_row(&mut box_area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.close_menu_on_move_only_frozen_id,
+            &host.localize("Only if player is frozen"),
+            &mut cfg.close_menu_on_move_only_frozen,
+            &sub_row,
+            ROW_HEIGHT,
+            &CMD_CLOSE_MENU_ON_MOVE_ONLY_FROZEN,
+        );
+    }
 
     let show_muted_row = next_row(&mut box_area);
     changed |= ext_checkbox(
@@ -350,6 +426,31 @@ fn render_misc_box(
         &CMD_CHAT_LOG_MUTED,
     );
 
+    let freeze_kill_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.freeze_kill_id,
+        &host.localize("Death on touching freeze"),
+        &mut cfg.freeze_kill,
+        &freeze_kill_row,
+        ROW_HEIGHT,
+        &CMD_FREEZE_KILL,
+    );
+    if cfg.freeze_kill != 0 {
+        let sub_row = next_row(&mut box_area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.freeze_kill_on_ground_id,
+            &host.localize("If tee has fallen"),
+            &mut cfg.freeze_kill_on_ground,
+            &sub_row,
+            ROW_HEIGHT,
+            &CMD_FREEZE_KILL_ON_GROUND,
+        );
+    }
+
     changed
 }
 
@@ -359,7 +460,7 @@ fn render_air_block_group(
     host: &mut dyn ExtentedUiHost,
     area: &mut UiRect,
     notify_center_enabled: bool,
-    ids: [UiId; 4],
+    ids: [UiId; 6],
     main_label: &str,
     enabled_val: &mut i32,
     main_cmd: &'static crate::commands::ExtCommandSpec,
@@ -367,6 +468,10 @@ fn render_air_block_group(
     wall_hook_cmd: &'static crate::commands::ExtCommandSpec,
     solid_below_val: &mut i32,
     solid_below_cmd: &'static crate::commands::ExtCommandSpec,
+    frozen_val: &mut i32,
+    frozen_cmd: &'static crate::commands::ExtCommandSpec,
+    disallow_players_val: &mut i32,
+    disallow_players_cmd: &'static crate::commands::ExtCommandSpec,
     notify_val: &mut i32,
     notify_cmd: &'static crate::commands::ExtCommandSpec,
 ) -> bool {
@@ -409,12 +514,36 @@ fn render_air_block_group(
         solid_below_cmd,
     );
 
+    let frozen_row = next_row(area).v_split_left(14.0).1;
+    changed |= ext_checkbox(
+        ui,
+        host,
+        ids[3],
+        &host.localize("Allow when frozen"),
+        frozen_val,
+        &frozen_row,
+        ROW_HEIGHT,
+        frozen_cmd,
+    );
+
+    let players_row = next_row(area).v_split_left(14.0).1;
+    changed |= ext_checkbox(
+        ui,
+        host,
+        ids[4],
+        &host.localize("Disallow on players"),
+        disallow_players_val,
+        &players_row,
+        ROW_HEIGHT,
+        disallow_players_cmd,
+    );
+
     if notify_center_enabled {
         let notify_row = next_row(area).v_split_left(14.0).1;
         changed |= ext_checkbox(
             ui,
             host,
-            ids[3],
+            ids[5],
             &host.localize("Notify in notification center"),
             notify_val,
             &notify_row,
@@ -436,12 +565,12 @@ fn render_accidental_press_box(
 ) -> bool {
     let notify_on = cfg.notify_center != 0;
     let pause_sub = if cfg.block_pause_in_air != 0 {
-        2 + usize::from(notify_on)
+        4 + usize::from(notify_on)
     } else {
         0
     };
     let chat_sub = if cfg.block_chat_in_air != 0 {
-        2 + usize::from(notify_on)
+        4 + usize::from(notify_on)
     } else {
         0
     };
@@ -462,6 +591,8 @@ fn render_accidental_press_box(
         state.pause_air_id,
         state.pause_wall_hook_id,
         state.pause_solid_below_id,
+        state.pause_frozen_id,
+        state.pause_players_id,
         state.pause_notify_id,
     ];
     let pause_label = host.localize("Block pause in midair");
@@ -478,6 +609,10 @@ fn render_accidental_press_box(
         &CMD_BLOCK_PAUSE_ALLOW_WALL_HOOK,
         &mut cfg.block_pause_allow_solid_below,
         &CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW,
+        &mut cfg.block_pause_allow_frozen,
+        &CMD_BLOCK_PAUSE_ALLOW_FROZEN,
+        &mut cfg.block_pause_disallow_on_players,
+        &CMD_BLOCK_PAUSE_DISALLOW_ON_PLAYERS,
         &mut cfg.block_pause_notify,
         &CMD_BLOCK_PAUSE_NOTIFY,
     );
@@ -486,6 +621,8 @@ fn render_accidental_press_box(
         state.chat_air_id,
         state.chat_wall_hook_id,
         state.chat_solid_below_id,
+        state.chat_frozen_id,
+        state.chat_players_id,
         state.chat_notify_id,
     ];
     let chat_label = host.localize("Block chat in midair");
@@ -502,6 +639,10 @@ fn render_accidental_press_box(
         &CMD_BLOCK_CHAT_ALLOW_WALL_HOOK,
         &mut cfg.block_chat_allow_solid_below,
         &CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW,
+        &mut cfg.block_chat_allow_frozen,
+        &CMD_BLOCK_CHAT_ALLOW_FROZEN,
+        &mut cfg.block_chat_disallow_on_players,
+        &CMD_BLOCK_CHAT_DISALLOW_ON_PLAYERS,
         &mut cfg.block_chat_notify,
         &CMD_BLOCK_CHAT_NOTIFY,
     );
@@ -520,7 +661,7 @@ fn render_enhanced_chat_box(
     let help = host.localize("Enhanced chat improves server/echo messages, separates bubbles with custom opacity and left color bars, adds RMB bubble actions, mouse text selection (Ctrl+C), multi-select and player mention key binds, /command suggestions, and smooth animations.");
     let rows = 20
         + usize::from(cfg.chat_bubble_custom_opacity != 0)
-        + usize::from(cfg.chat_save_draft != 0)
+        + 4 * usize::from(cfg.chat_save_draft != 0)
         + usize::from(cfg.chat_scroll != 0);
     let (mut area, clipped) = begin_section_box(
         ui,
@@ -695,7 +836,7 @@ fn render_enhanced_chat_box(
         &CMD_CHAT_SAVE_DRAFT,
     );
     if cfg.chat_save_draft != 0 {
-        let share_row = next_row(&mut area);
+        let share_row = next_row(&mut area).v_split_left(14.0).1;
         changed |= ext_checkbox(
             ui,
             host,
@@ -705,6 +846,50 @@ fn render_enhanced_chat_box(
             &share_row,
             ROW_HEIGHT,
             &CMD_CHAT_DRAFT_SHARE_MODES,
+        );
+
+        let reset_row = next_row(&mut area).v_split_left(14.0).1;
+        let reset_suffix = if cfg.chat_draft_reset_secs > 0 {
+            " s"
+        } else {
+            " s (off)"
+        };
+        changed |= ext_slider(
+            ui,
+            host,
+            &st.draft_reset_secs,
+            &mut cfg.chat_draft_reset_secs,
+            &reset_row,
+            &host.localize("Reset draft after"),
+            0,
+            3600,
+            0,
+            reset_suffix,
+            &CMD_CHAT_DRAFT_RESET_SECS,
+        );
+
+        let saved_notify_row = next_row(&mut area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            st.draft_saved_notify_id,
+            &host.localize("Notify when draft saved"),
+            &mut cfg.chat_draft_saved_notify,
+            &saved_notify_row,
+            ROW_HEIGHT,
+            &CMD_CHAT_DRAFT_SAVED_NOTIFY,
+        );
+
+        let reset_notify_row = next_row(&mut area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            st.draft_reset_notify_id,
+            &host.localize("Notify when draft reset"),
+            &mut cfg.chat_draft_reset_notify,
+            &reset_notify_row,
+            ROW_HEIGHT,
+            &CMD_CHAT_DRAFT_RESET_NOTIFY,
         );
     }
 

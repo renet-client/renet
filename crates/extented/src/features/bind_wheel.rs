@@ -1,13 +1,202 @@
 //! Segmented radial bind wheel geometry, animations, and shared rendering (`re_bindwheel*`).
 
+use std::borrow::Cow;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use renet_game::vmath::Vec2;
 use renet_graphics::{ColorRgba, FreeformItem, Graphics, LineItem};
-use renet_text::{DEFAULT_TEXT_COLOR, FontPreset, TEXTFLAG_ELLIPSIS_AT_END, TEXTFLAG_RENDER, TextCursor, TextRender};
+use renet_text::{
+    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_OUTLINE_COLOR, FontPreset, TEXTFLAG_ELLIPSIS_AT_END,
+    TEXTFLAG_RENDER, TextCursor, TextRender,
+};
+use renet_ui::font_icon;
 
 use super::info_panel::unpack_hsla_color;
 use crate::config::{BindWheelEntry, ExtentedConfig, MAX_BINDWHEEL_BINDS};
+
+/// Named Font Awesome icon available for bind wheel sector labels (`:name:`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BindWheelIcon {
+    pub name: &'static str,
+    pub glyph: &'static str,
+}
+
+/// Curated list of icons verified against the bundled Font Awesome 6 Free Solid font.
+pub const BINDWHEEL_ICONS: &[BindWheelIcon] = &[
+    BindWheelIcon { name: "hammer", glyph: "\u{F6E3}" },
+    BindWheelIcon { name: "crosshairs", glyph: "\u{F05B}" },
+    BindWheelIcon { name: "skull", glyph: "\u{F54C}" },
+    BindWheelIcon { name: "skull_crossbones", glyph: "\u{F714}" },
+    BindWheelIcon { name: "heart", glyph: font_icon::HEART },
+    BindWheelIcon { name: "heart_crack", glyph: font_icon::HEART_CRACK },
+    BindWheelIcon { name: "star", glyph: font_icon::STAR },
+    BindWheelIcon { name: "bolt", glyph: "\u{F0E7}" },
+    BindWheelIcon { name: "fire", glyph: "\u{F06D}" },
+    BindWheelIcon { name: "snowflake", glyph: "\u{F2DC}" },
+    BindWheelIcon { name: "crown", glyph: "\u{F521}" },
+    BindWheelIcon { name: "trophy", glyph: "\u{F091}" },
+    BindWheelIcon { name: "shield", glyph: "\u{F132}" },
+    BindWheelIcon { name: "shield_halved", glyph: "\u{F3ED}" },
+    BindWheelIcon { name: "ghost", glyph: "\u{F6E2}" },
+    BindWheelIcon { name: "rocket", glyph: "\u{F135}" },
+    BindWheelIcon { name: "bomb", glyph: "\u{F1E2}" },
+    BindWheelIcon { name: "gem", glyph: "\u{F3A5}" },
+    BindWheelIcon { name: "gift", glyph: "\u{F06B}" },
+    BindWheelIcon { name: "magic", glyph: "\u{E2CA}" },
+    BindWheelIcon { name: "magnet", glyph: "\u{F076}" },
+    BindWheelIcon { name: "anchor", glyph: "\u{F13D}" },
+    BindWheelIcon { name: "gear", glyph: font_icon::GEAR },
+    BindWheelIcon { name: "wrench", glyph: "\u{F0AD}" },
+    BindWheelIcon { name: "gamepad", glyph: "\u{F11B}" },
+    BindWheelIcon { name: "flag", glyph: font_icon::FLAG_CHECKERED },
+    BindWheelIcon { name: "bookmark", glyph: font_icon::BOOKMARK },
+    BindWheelIcon { name: "bell", glyph: "\u{F0F3}" },
+    BindWheelIcon { name: "clock", glyph: "\u{F017}" },
+    BindWheelIcon { name: "sun", glyph: "\u{F185}" },
+    BindWheelIcon { name: "moon", glyph: "\u{F186}" },
+    BindWheelIcon { name: "eye", glyph: font_icon::EYE },
+    BindWheelIcon { name: "eye_slash", glyph: font_icon::EYE_SLASH },
+    BindWheelIcon { name: "lock", glyph: font_icon::LOCK },
+    BindWheelIcon { name: "key", glyph: font_icon::KEY },
+    BindWheelIcon { name: "check", glyph: "\u{F00C}" },
+    BindWheelIcon { name: "xmark", glyph: font_icon::XMARK },
+    BindWheelIcon { name: "ban", glyph: font_icon::BAN },
+    BindWheelIcon { name: "warning", glyph: font_icon::TRIANGLE_EXCLAMATION },
+    BindWheelIcon { name: "info", glyph: font_icon::INFO },
+    BindWheelIcon { name: "play", glyph: font_icon::PLAY },
+    BindWheelIcon { name: "pause", glyph: font_icon::PAUSE },
+    BindWheelIcon { name: "stop", glyph: font_icon::STOP },
+    BindWheelIcon { name: "forward", glyph: font_icon::FORWARD },
+    BindWheelIcon { name: "backward", glyph: font_icon::BACKWARD },
+    BindWheelIcon { name: "rotate_left", glyph: font_icon::UNDO },
+    BindWheelIcon { name: "rotate_right", glyph: font_icon::REDO },
+    BindWheelIcon { name: "refresh", glyph: font_icon::ARROWS_ROTATE },
+    BindWheelIcon { name: "arrow_up", glyph: "\u{F062}" },
+    BindWheelIcon { name: "arrow_down", glyph: "\u{F063}" },
+    BindWheelIcon { name: "arrow_left", glyph: "\u{F060}" },
+    BindWheelIcon { name: "arrow_right", glyph: "\u{F061}" },
+    BindWheelIcon { name: "thumbs_up", glyph: "\u{F164}" },
+    BindWheelIcon { name: "thumbs_down", glyph: "\u{F165}" },
+    BindWheelIcon { name: "smile", glyph: "\u{F118}" },
+    BindWheelIcon { name: "laugh", glyph: "\u{F599}" },
+    BindWheelIcon { name: "angry", glyph: "\u{F556}" },
+    BindWheelIcon { name: "hand", glyph: "\u{F256}" },
+    BindWheelIcon { name: "user", glyph: font_icon::USER },
+    BindWheelIcon { name: "comment", glyph: font_icon::COMMENT },
+    BindWheelIcon { name: "comment_slash", glyph: font_icon::COMMENT_SLASH },
+    BindWheelIcon { name: "paper_plane", glyph: "\u{F1D8}" },
+    BindWheelIcon { name: "volume", glyph: "\u{F028}" },
+    BindWheelIcon { name: "mute", glyph: "\u{F6A9}" },
+    BindWheelIcon { name: "mic", glyph: "\u{F130}" },
+    BindWheelIcon { name: "mic_off", glyph: "\u{F131}" },
+    BindWheelIcon { name: "headphones", glyph: "\u{F025}" },
+    BindWheelIcon { name: "music", glyph: font_icon::MUSIC },
+    BindWheelIcon { name: "camera", glyph: font_icon::CAMERA },
+    BindWheelIcon { name: "video", glyph: font_icon::VIDEO },
+    BindWheelIcon { name: "map", glyph: font_icon::MAP },
+    BindWheelIcon { name: "home", glyph: font_icon::HOUSE },
+    BindWheelIcon { name: "folder", glyph: font_icon::FOLDER },
+    BindWheelIcon { name: "file", glyph: font_icon::FILE },
+    BindWheelIcon { name: "terminal", glyph: font_icon::TERMINAL },
+    BindWheelIcon { name: "copy", glyph: font_icon::COPY },
+    BindWheelIcon { name: "pencil", glyph: font_icon::PENCIL },
+    BindWheelIcon { name: "brush", glyph: font_icon::BRUSH },
+    BindWheelIcon { name: "trash", glyph: font_icon::TRASH },
+    BindWheelIcon { name: "search", glyph: font_icon::MAGNIFYING_GLASS },
+    BindWheelIcon { name: "bug", glyph: "\u{F188}" },
+    BindWheelIcon { name: "earth", glyph: font_icon::EARTH_AMERICAS },
+    BindWheelIcon { name: "dice", glyph: font_icon::DICE_FIVE },
+    BindWheelIcon { name: "power", glyph: font_icon::POWER_OFF },
+];
+
+/// Resolves `:name:` (case-insensitive, with common aliases) to a Font Awesome glyph string.
+pub fn resolve_bindwheel_icon(name: &str) -> Option<&'static str> {
+    let key = name.trim();
+    if key.is_empty() {
+        return None;
+    }
+    if let Some(found) = BINDWHEEL_ICONS
+        .iter()
+        .find(|icon| icon.name.eq_ignore_ascii_case(key))
+    {
+        return Some(found.glyph);
+    }
+    match key.to_ascii_lowercase().as_str() {
+        "settings" | "cog" => Some(font_icon::GEAR),
+        "aim" | "target" => Some("\u{F05B}"),
+        "kill" | "death" => Some("\u{F54C}"),
+        "spec" | "spectate" => Some(font_icon::EYE),
+        "house" => Some(font_icon::HOUSE),
+        "volume_high" => Some("\u{F028}"),
+        "volume_xmark" => Some("\u{F6A9}"),
+        "microphone" => Some("\u{F130}"),
+        "microphone_slash" => Some("\u{F131}"),
+        "wand" | "wand_magic_sparkles" => Some("\u{E2CA}"),
+        "face_smile" => Some("\u{F118}"),
+        "face_laugh" => Some("\u{F599}"),
+        "face_angry" => Some("\u{F556}"),
+        "flag_checkered" => Some(font_icon::FLAG_CHECKERED),
+        "power_off" => Some(font_icon::POWER_OFF),
+        "magnifying_glass" => Some(font_icon::MAGNIFYING_GLASS),
+        _ => None,
+    }
+}
+
+/// Parsed segment of a bind wheel label (regular text vs icon glyph).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BindWheelLabelSegment<'a> {
+    Text(Cow<'a, str>),
+    Icon(Cow<'a, str>),
+}
+
+/// Splits a bind wheel label into text and icon segments, resolving `:name:` tokens and PUA glyphs.
+pub fn parse_bindwheel_label_segments(input: &str) -> Vec<BindWheelLabelSegment<'_>> {
+    let mut segments: Vec<BindWheelLabelSegment<'_>> = Vec::new();
+    let mut text_buf = String::new();
+    let mut rest = input;
+
+    let flush_text = |buf: &mut String, out: &mut Vec<BindWheelLabelSegment<'_>>| {
+        if !buf.is_empty() {
+            out.push(BindWheelLabelSegment::Text(Cow::Owned(std::mem::take(buf))));
+        }
+    };
+
+    while !rest.is_empty() {
+        if let Some(after_colon) = rest.strip_prefix(':') {
+            if let Some(end) = after_colon.find(':') {
+                let token = &after_colon[..end];
+                if !token.is_empty()
+                    && token.len() <= 32
+                    && !token.chars().any(char::is_whitespace)
+                    && let Some(glyph) = resolve_bindwheel_icon(token)
+                {
+                    flush_text(&mut text_buf, &mut segments);
+                    segments.push(BindWheelLabelSegment::Icon(Cow::Borrowed(glyph)));
+                    rest = &after_colon[end + 1..];
+                    continue;
+                }
+            }
+            text_buf.push(':');
+            rest = after_colon;
+            continue;
+        }
+
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
+        let char_len = ch.len_utf8();
+        if ('\u{E000}'..='\u{F8FF}').contains(&ch) {
+            flush_text(&mut text_buf, &mut segments);
+            segments.push(BindWheelLabelSegment::Icon(Cow::Borrowed(&rest[..char_len])));
+        } else {
+            text_buf.push(ch);
+        }
+        rest = &rest[char_len..];
+    }
+
+    flush_text(&mut text_buf, &mut segments);
+    segments
+}
 
 pub const BINDWHEEL_MODE_HOLD: i32 = 0;
 pub const BINDWHEEL_MODE_TOGGLE: i32 = 1;
@@ -440,6 +629,8 @@ fn draw_centered_text(
     if content.is_empty() || color.a <= 0.01 {
         return;
     }
+    text.set_font_preset(FontPreset::DefaultFont);
+    text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.55 * color.a));
     let mut cursor = TextCursor {
         font_size,
         line_width: max_width,
@@ -459,6 +650,113 @@ fn draw_centered_text(
     cursor.set_position(renet_graphics::Vec2::new(x, y));
     text.set_text_color(color);
     text.text_ex(gfx, &mut cursor, content, None);
+}
+
+fn measure_segment(
+    gfx: &mut Graphics,
+    text: &mut TextRender,
+    seg: &BindWheelLabelSegment<'_>,
+    font_size: f32,
+    icon_font_size: f32,
+) -> f32 {
+    match seg {
+        BindWheelLabelSegment::Text(s) => {
+            text.set_font_preset(FontPreset::DefaultFont);
+            text.text_width(gfx, font_size, s, None, -1.0, 0)
+        }
+        BindWheelLabelSegment::Icon(g) => {
+            text.set_font_preset(FontPreset::IconFont);
+            text.text_width(gfx, icon_font_size, g, None, -1.0, 0)
+        }
+    }
+}
+
+fn draw_centered_rich_text(
+    gfx: &mut Graphics,
+    text: &mut TextRender,
+    center: Vec2,
+    font_size: f32,
+    max_width: f32,
+    content: &str,
+    color: ColorRgba,
+) {
+    if content.is_empty() || color.a <= 0.01 {
+        return;
+    }
+    let segments = parse_bindwheel_label_segments(content);
+    let has_icon = segments
+        .iter()
+        .any(|seg| matches!(seg, BindWheelLabelSegment::Icon(_)));
+    if !has_icon {
+        draw_centered_text(gfx, text, center, font_size, max_width, content, color);
+        return;
+    }
+
+    let icon_font_size = font_size * 0.90;
+    let mut measured: Vec<(BindWheelLabelSegment<'_>, f32)> = Vec::with_capacity(segments.len());
+    let mut total_w = 0.0f32;
+    for seg in segments {
+        let w = measure_segment(gfx, text, &seg, font_size, icon_font_size);
+        total_w += w;
+        measured.push((seg, w));
+    }
+
+    if max_width > 0.0 && total_w > max_width {
+        text.set_font_preset(FontPreset::DefaultFont);
+        let ellipsis = "...";
+        let ellipsis_w = text.text_width(gfx, font_size, ellipsis, None, -1.0, 0);
+        let budget = (max_width - ellipsis_w).max(0.0);
+        let mut clipped: Vec<(BindWheelLabelSegment<'_>, f32)> = Vec::with_capacity(measured.len() + 1);
+        let mut used_w = 0.0f32;
+        for (seg, w) in measured {
+            if used_w + w <= budget {
+                used_w += w;
+                clipped.push((seg, w));
+            } else {
+                if let BindWheelLabelSegment::Text(s) = seg {
+                    let mut prefix = String::new();
+                    text.set_font_preset(FontPreset::DefaultFont);
+                    for ch in s.chars() {
+                        prefix.push(ch);
+                        let pw = text.text_width(gfx, font_size, &prefix, None, -1.0, 0);
+                        if used_w + pw > budget {
+                            prefix.pop();
+                            break;
+                        }
+                    }
+                    if !prefix.is_empty() {
+                        let pw = text.text_width(gfx, font_size, &prefix, None, -1.0, 0);
+                        used_w += pw;
+                        clipped.push((BindWheelLabelSegment::Text(Cow::Owned(prefix)), pw));
+                    }
+                }
+                break;
+            }
+        }
+        clipped.push((BindWheelLabelSegment::Text(Cow::Borrowed(ellipsis)), ellipsis_w));
+        total_w = used_w + ellipsis_w;
+        measured = clipped;
+    }
+
+    let mut cur_x = center.x - total_w * 0.5;
+    let text_y = center.y - font_size * 0.62;
+    let icon_y = center.y - icon_font_size * 0.55;
+    text.set_text_color(color);
+    text.set_text_outline_color(ColorRgba::new(0.0, 0.0, 0.0, 0.55 * color.a));
+    for (seg, w) in measured {
+        match seg {
+            BindWheelLabelSegment::Text(s) => {
+                text.set_font_preset(FontPreset::DefaultFont);
+                text.text(gfx, cur_x, text_y, font_size, &s, -1.0);
+            }
+            BindWheelLabelSegment::Icon(g) => {
+                text.set_font_preset(FontPreset::IconFont);
+                text.text(gfx, cur_x, icon_y, icon_font_size, &g, -1.0);
+            }
+        }
+        cur_x += w;
+    }
+    text.set_font_preset(FontPreset::DefaultFont);
 }
 
 /// Shared segmented bind wheel renderer used for both in-game overlay and settings preview.
@@ -729,7 +1027,7 @@ pub fn render_bind_wheel_visual(
         } else {
             ColorRgba::new(0.92, 0.94, 0.97, alpha * phase * 0.92)
         };
-        draw_centered_text(gfx, text, pos, fs, sector_chord, label, col);
+        draw_centered_rich_text(gfx, text, pos, fs, sector_chord, label, col);
     }
 
     // Center info readout (hovered bind takes precedence over selected preview bind)
@@ -749,7 +1047,7 @@ pub fn render_bind_wheel_visual(
         } else {
             center
         };
-        draw_centered_text(
+        draw_centered_rich_text(
             gfx,
             text,
             title_pos,
@@ -781,7 +1079,9 @@ pub fn render_bind_wheel_visual(
         );
     }
 
+    text.set_font_preset(FontPreset::DefaultFont);
     text.set_text_color(DEFAULT_TEXT_COLOR);
+    text.set_text_outline_color(DEFAULT_TEXT_OUTLINE_COLOR);
 }
 
 #[cfg(test)]
@@ -880,5 +1180,31 @@ mod tests {
         assert!(fx.r >= 0.0 && fx.r <= 1.0);
         assert!(fx.g >= 0.0 && fx.g <= 1.0);
         assert!(fx.b >= 0.0 && fx.b <= 1.0);
+    }
+
+    #[test]
+    fn parses_bindwheel_icon_tokens_and_raw_glyphs() {
+        assert_eq!(resolve_bindwheel_icon("HAMMER"), Some("\u{F6E3}"));
+        assert_eq!(resolve_bindwheel_icon("unknown_xyz"), None);
+
+        let segs = parse_bindwheel_label_segments(":hammer: Hit :skull: 12:30");
+        assert_eq!(
+            segs,
+            vec![
+                BindWheelLabelSegment::Icon(Cow::Borrowed("\u{F6E3}")),
+                BindWheelLabelSegment::Text(Cow::Borrowed(" Hit ")),
+                BindWheelLabelSegment::Icon(Cow::Borrowed("\u{F54C}")),
+                BindWheelLabelSegment::Text(Cow::Borrowed(" 12:30")),
+            ]
+        );
+
+        let raw = parse_bindwheel_label_segments("\u{F013} Gear");
+        assert_eq!(
+            raw,
+            vec![
+                BindWheelLabelSegment::Icon(Cow::Borrowed("\u{F013}")),
+                BindWheelLabelSegment::Text(Cow::Borrowed(" Gear")),
+            ]
+        );
     }
 }

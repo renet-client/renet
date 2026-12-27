@@ -571,11 +571,11 @@ impl Hud {
                     } else if flag_carrier[t] >= 0 {
                         // draw name of the flag holder
                         let id = (flag_carrier[t] % MAX_CLIENTS) as usize;
-                        let name = &ctx.gs.clients[id].name;
-                        if *name != si.player_name_text || recreate_rect {
+                        let name = crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id].name);
+                        if name != si.player_name_text || recreate_rect {
                             si.player_name_text = name.clone();
 
-                            let w = text.text_width(gfx, 8.0, name, None, -1.0, 0);
+                            let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
 
                             let mut cursor = TextCursor::default();
                             cursor.set_position(GVec2::new(
@@ -588,7 +588,7 @@ impl Hud {
                                 gfx,
                                 &mut si.optional_name_text_container_index,
                                 &mut cursor,
-                                name,
+                                &name,
                                 None,
                             );
                         }
@@ -597,6 +597,7 @@ impl Hud {
 
                         // draw tee of the flag holder
                         let mut tee_info = ctx.gs.clients[id].render_info.clone();
+                        crate::gameclient::apply_identity_hide_tee(ctx, id as i32, &mut tee_info);
                         tee_info.size = score_single_box_height;
 
                         if let Some(rt) = rc.as_ref() {
@@ -699,8 +700,9 @@ impl Hud {
                 if let Some(info) = player_info[t] {
                     let id = info.client_id;
                     if (0..MAX_CLIENTS).contains(&id) {
-                        let name = &ctx.gs.clients[id as usize].name;
-                        if *name != self.score_info[t].player_name_text {
+                        let name =
+                            crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id as usize].name);
+                        if name != self.score_info[t].player_name_text {
                             recreate_rect = true;
                         }
                     }
@@ -774,12 +776,13 @@ impl Hud {
                     // draw name
                     let id = info.client_id;
                     if (0..MAX_CLIENTS).contains(&id) {
-                        let name = &ctx.gs.clients[id as usize].name;
+                        let name =
+                            crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id as usize].name);
                         if recreate_rect {
                             si.player_name_text = name.clone();
 
                             let mut cursor = TextCursor::default();
-                            let w = text.text_width(gfx, 8.0, name, None, -1.0, 0);
+                            let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
                             cursor.set_position(GVec2::new(
                                 (width - w - 1.0).min(
                                     width - score_width_max - image_size - 2.0 * split - pos_size,
@@ -791,7 +794,7 @@ impl Hud {
                                 gfx,
                                 &mut si.optional_name_text_container_index,
                                 &mut cursor,
-                                name,
+                                &name,
                                 None,
                             );
                         }
@@ -800,6 +803,7 @@ impl Hud {
 
                         // draw tee
                         let mut tee_info = ctx.gs.clients[id as usize].render_info.clone();
+                        crate::gameclient::apply_identity_hide_tee(ctx, id, &mut tee_info);
                         tee_info.size = score_single_box_height;
 
                         if let Some(rt) = rc.as_ref() {
@@ -3061,6 +3065,7 @@ impl Hud {
             if let Some(rt) = rt_rc.borrow().as_ref() {
                 for slot in &layout.slots {
                     let mut ri = ctx.gs.clients[slot.client_id].render_info;
+                    crate::gameclient::apply_identity_hide_tee(ctx, slot.client_id as i32, &mut ri);
                     if slot.frozen && ext.frozen_tees_skins == 0
                         && let Some(ninja) = ninja_ri
                     {
@@ -3348,8 +3353,10 @@ impl Hud {
         let colon_w = text.text_width(&mut gfx, font_size, ": ", None, -1.0, 0);
 
         for b in &frames {
-            let name_w = text.text_width(&mut gfx, font_size, &b.name, None, -1.0, 0);
-            let msg_w = text.text_width(&mut gfx, font_size, &b.text, None, -1.0, 0);
+            let masked_name = crate::gameclient::mask_identity_str(ctx, &b.name);
+            let masked_text = crate::gameclient::mask_identity_str(ctx, &b.text);
+            let name_w = text.text_width(&mut gfx, font_size, &masked_name, None, -1.0, 0);
+            let msg_w = text.text_width(&mut gfx, font_size, &masked_text, None, -1.0, 0);
             let text_offset = if old_chat || b.client_id < 0 {
                 7.0
             } else {
@@ -3378,6 +3385,7 @@ impl Hud {
                 && let Some(rt_ref) = rt.as_ref()
             {
                 let mut ri = ctx.gs.clients[b.client_id as usize].render_info;
+                crate::gameclient::apply_identity_hide_tee(ctx, b.client_id, &mut ri);
                 ri.size = tee_size;
                 rt_ref.render_idle_tee_at_center(
                     &mut gfx,
@@ -3407,7 +3415,7 @@ impl Hud {
             };
 
             text.set_text_color(name_color);
-            text.text(&mut gfx, text_x, y + 4.0, font_size, &b.name, -1.0);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &masked_name, -1.0);
             text_x += name_w;
             text.text(&mut gfx, text_x, y + 4.0, font_size, ": ", -1.0);
             text_x += colon_w;
@@ -3420,7 +3428,7 @@ impl Hud {
             let mc = renet_console::ColorHSLA::from_packed(msg_packed, false).to_rgba();
             text.set_text_color(rgba(mc.x, mc.y, mc.z, b.alpha));
             let avail_w = (x + bubble_w - 7.0 - text_x).max(0.0);
-            text.text(&mut gfx, text_x, y + 4.0, font_size, &b.text, avail_w);
+            text.text(&mut gfx, text_x, y + 4.0, font_size, &masked_text, avail_w);
         }
         text.set_text_color(DEFAULT_TEXT_COLOR);
     }

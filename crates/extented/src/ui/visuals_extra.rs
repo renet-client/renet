@@ -7,23 +7,25 @@ use renet_ui::{
 };
 
 use super::widgets::{
-    ExtColorPickerState, ExtDropDownState, ExtSliderState, ROW_HEIGHT, SectionBoxHelp,
-    SectionBoxOptions, begin_section_box, ext_checkbox, ext_color_picker, ext_color_picker_alpha,
-    ext_dropdown, ext_slider, next_row,
+    ExtColorPickerState, ExtDropDownState, ExtEditBoxState, ExtSliderState, ROW_HEIGHT,
+    SectionBoxHelp, SectionBoxOptions, begin_section_box, ext_checkbox, ext_color_picker,
+    ext_color_picker_alpha, ext_dropdown, ext_edit_box, ext_slider, next_row,
 };
 use super::{ExtentedUiHost, ExtentedUiState};
 use crate::commands::{
     CMD_BG_DRAW_CLEAR_NAME, CMD_BG_DRAW_COLOR, CMD_BG_DRAW_FADE_TIME, CMD_BG_DRAW_MAX_ITEMS,
     CMD_BG_DRAW_WIDTH, CMD_DETAILED_VOTES_BAR, CMD_DETAILED_VOTES_COUNTS, CMD_FROZEN_TEES,
-    CMD_FROZEN_TEES_LAYOUT, CMD_FROZEN_TEES_MAX_ROWS,
-    CMD_FROZEN_TEES_SIZE, CMD_FROZEN_TEES_SKINS, CMD_FROZEN_TEES_TEAM_ONLY, CMD_FROZEN_TEES_TEXT,
-    CMD_HAMMER_HIT, CMD_HAMMER_HIT_COLOR, CMD_HAMMER_HIT_COLOR_MODE, CMD_HAMMER_HIT_SIZE,
-    CMD_HAMMER_HIT_STYLE,
-    CMD_OUTLINE, CMD_OUTLINE_COLOR_FREEZE, CMD_OUTLINE_COLOR_KILL, CMD_OUTLINE_COLOR_SOLID,
-    CMD_OUTLINE_COLOR_TELE, CMD_OUTLINE_COLOR_UNFREEZE, CMD_OUTLINE_ENTITIES, CMD_OUTLINE_FREEZE,
-    CMD_OUTLINE_KILL, CMD_OUTLINE_SOLID, CMD_OUTLINE_TELE, CMD_OUTLINE_UNFREEZE,
-    CMD_OUTLINE_WIDTH_FREEZE, CMD_OUTLINE_WIDTH_KILL, CMD_OUTLINE_WIDTH_SOLID,
-    CMD_OUTLINE_WIDTH_TELE, CMD_OUTLINE_WIDTH_UNFREEZE, CMD_PLAYER_INDICATOR,
+    CMD_FROZEN_TEES_LAYOUT, CMD_FROZEN_TEES_MAX_ROWS, CMD_FROZEN_TEES_SIZE,
+    CMD_FROZEN_TEES_SKINS, CMD_FROZEN_TEES_TEAM_ONLY, CMD_FROZEN_TEES_TEXT, CMD_HAMMER_HIT,
+    CMD_HAMMER_HIT_COLOR, CMD_HAMMER_HIT_COLOR_MODE, CMD_HAMMER_HIT_SIZE, CMD_HAMMER_HIT_STYLE,
+    CMD_IDENTITY_HIDE, CMD_IDENTITY_HIDE_ALIAS, CMD_IDENTITY_HIDE_DUMMY,
+    CMD_IDENTITY_HIDE_EXTRAS, CMD_IDENTITY_HIDE_MESSAGES, CMD_IDENTITY_HIDE_NAME,
+    CMD_IDENTITY_HIDE_SKIN, CMD_OUTLINE, CMD_OUTLINE_COLOR_FREEZE, CMD_OUTLINE_COLOR_KILL,
+    CMD_OUTLINE_COLOR_SOLID, CMD_OUTLINE_COLOR_TELE, CMD_OUTLINE_COLOR_UNFREEZE,
+    CMD_OUTLINE_ENTITIES, CMD_OUTLINE_FREEZE, CMD_OUTLINE_KILL, CMD_OUTLINE_SOLID,
+    CMD_OUTLINE_TELE, CMD_OUTLINE_UNFREEZE, CMD_OUTLINE_WIDTH_FREEZE, CMD_OUTLINE_WIDTH_KILL,
+    CMD_OUTLINE_WIDTH_SOLID, CMD_OUTLINE_WIDTH_TELE, CMD_OUTLINE_WIDTH_UNFREEZE, CMD_PET_ALPHA,
+    CMD_PET_SHOW, CMD_PET_SIZE, CMD_PET_SKIN, CMD_PLAYER_INDICATOR,
     CMD_PLAYER_INDICATOR_ALIVE_COLOR, CMD_PLAYER_INDICATOR_EVENTS,
     CMD_PLAYER_INDICATOR_FREEZE_COLOR, CMD_PLAYER_INDICATOR_FREEZE_ONLY,
     CMD_PLAYER_INDICATOR_HIDE_VISIBLE, CMD_PLAYER_INDICATOR_MAX_DIST, CMD_PLAYER_INDICATOR_OFFSET,
@@ -43,9 +45,9 @@ use crate::config::{
     ExtentedConfig,
 };
 use crate::features::{
-    FROZEN_LAYOUT_HORIZONTAL, HAMMER_HIT_COLOR_CUSTOM, TEE_TAIL_COLOR_SOLID,
-    TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_SPARKLE_PIXELS, unpack_hsla_alpha_color,
-    unpack_hsla_color,
+    DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_PET_SKIN, FROZEN_LAYOUT_HORIZONTAL,
+    HAMMER_HIT_COLOR_CUSTOM, TEE_TAIL_COLOR_SOLID, TEE_TAIL_STYLE_HELIX,
+    TEE_TAIL_STYLE_SPARKLE_PIXELS, unpack_hsla_alpha_color, unpack_hsla_color,
 };
 
 pub(super) struct OutlineKindUiState {
@@ -126,6 +128,17 @@ pub(super) struct VisualsExtraUiState {
     pub hammer_hit_size: ExtSliderState,
     pub detailed_votes_counts_id: UiId,
     pub detailed_votes_bar_id: UiId,
+    pub pet_show_id: UiId,
+    pub pet_skin: ExtEditBoxState,
+    pub pet_size: ExtSliderState,
+    pub pet_alpha: ExtSliderState,
+    pub identity_hide_id: UiId,
+    pub identity_hide_dummy_id: UiId,
+    pub identity_hide_name_id: UiId,
+    pub identity_hide_alias: ExtEditBoxState,
+    pub identity_hide_skin_id: UiId,
+    pub identity_hide_messages_id: UiId,
+    pub identity_hide_extras_id: UiId,
 }
 
 impl Default for VisualsExtraUiState {
@@ -192,6 +205,25 @@ impl Default for VisualsExtraUiState {
             hammer_hit_size: ExtSliderState::default(),
             detailed_votes_counts_id: UiId::new_unique(),
             detailed_votes_bar_id: UiId::new_unique(),
+            pet_show_id: UiId::new_unique(),
+            pet_skin: {
+                let s = ExtEditBoxState::default();
+                s.input.set_empty_text(Some(DEFAULT_PET_SKIN));
+                s
+            },
+            pet_size: ExtSliderState::default(),
+            pet_alpha: ExtSliderState::default(),
+            identity_hide_id: UiId::new_unique(),
+            identity_hide_dummy_id: UiId::new_unique(),
+            identity_hide_name_id: UiId::new_unique(),
+            identity_hide_alias: {
+                let s = ExtEditBoxState::default();
+                s.input.set_empty_text(Some(DEFAULT_IDENTITY_HIDE_ALIAS));
+                s
+            },
+            identity_hide_skin_id: UiId::new_unique(),
+            identity_hide_messages_id: UiId::new_unique(),
+            identity_hide_extras_id: UiId::new_unique(),
         }
     }
 }
@@ -1497,6 +1529,208 @@ pub(super) fn render_detailed_votes_box(
         ROW_HEIGHT,
         &CMD_DETAILED_VOTES_BAR,
     );
+    changed
+}
+
+pub(super) fn render_pet_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let enabled = cfg.pet_show != 0;
+    let rows = if enabled { 4 } else { 1 };
+    let (mut area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Pet"),
+        rows,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let r_show = next_row(&mut area);
+    let mut changed = ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.pet_show_id,
+        &host.localize("Show the pet"),
+        &mut cfg.pet_show,
+        &r_show,
+        ROW_HEIGHT,
+        &CMD_PET_SHOW,
+    );
+    if !enabled {
+        return changed;
+    }
+
+    let r_skin = next_row(&mut area);
+    changed |= ext_edit_box(
+        ui,
+        host,
+        &state.visuals_extra.pet_skin,
+        &r_skin,
+        &host.localize("Pet skin"),
+        &mut cfg.pet_skin,
+        Corners::ALL,
+        &CMD_PET_SKIN,
+    );
+
+    let r_size = next_row(&mut area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.visuals_extra.pet_size,
+        &mut cfg.pet_size,
+        &r_size,
+        &host.localize("Pet size"),
+        10,
+        500,
+        0,
+        "%",
+        &CMD_PET_SIZE,
+    );
+
+    let r_alpha = next_row(&mut area);
+    changed |= ext_slider(
+        ui,
+        host,
+        &state.visuals_extra.pet_alpha,
+        &mut cfg.pet_alpha,
+        &r_alpha,
+        &host.localize("Pet opacity"),
+        10,
+        100,
+        0,
+        "%",
+        &CMD_PET_ALPHA,
+    );
+
+    changed
+}
+
+pub(super) fn render_identity_hide_box(
+    ui: &mut UiCtx<'_>,
+    scroll: &mut ScrollRegion,
+    col: &mut UiRect,
+    state: &mut ExtentedUiState,
+    cfg: &mut ExtentedConfig,
+    host: &mut dyn ExtentedUiHost,
+) -> bool {
+    let enabled = cfg.identity_hide != 0;
+    let name_on = cfg.identity_hide_name != 0;
+    let rows = if enabled {
+        6 + usize::from(name_on)
+    } else {
+        1
+    };
+    let (mut area, clipped) = begin_section_box(
+        ui,
+        scroll,
+        col,
+        &host.localize("Identity hide"),
+        rows,
+        SectionBoxOptions::default(),
+        host,
+    );
+    if clipped {
+        return false;
+    }
+
+    let r_en = next_row(&mut area);
+    let mut changed = ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_id,
+        &host.localize("Enable"),
+        &mut cfg.identity_hide,
+        &r_en,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE,
+    );
+    if !enabled {
+        return changed;
+    }
+
+    let r_dummy = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_dummy_id,
+        &host.localize("Apply to dummy"),
+        &mut cfg.identity_hide_dummy,
+        &r_dummy,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE_DUMMY,
+    );
+
+    let r_name = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_name_id,
+        &host.localize("Hide nickname everywhere"),
+        &mut cfg.identity_hide_name,
+        &r_name,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE_NAME,
+    );
+    if name_on {
+        let r_alias = next_row(&mut area).v_split_left(14.0).1;
+        changed |= ext_edit_box(
+            ui,
+            host,
+            &state.visuals_extra.identity_hide_alias,
+            &r_alias,
+            &host.localize("Replacement alias"),
+            &mut cfg.identity_hide_alias,
+            Corners::ALL,
+            &CMD_IDENTITY_HIDE_ALIAS,
+        );
+    }
+
+    let r_skin = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_skin_id,
+        &host.localize("Decolorize & default tee"),
+        &mut cfg.identity_hide_skin,
+        &r_skin,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE_SKIN,
+    );
+
+    let r_msgs = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_messages_id,
+        &host.localize("Hide own messages"),
+        &mut cfg.identity_hide_messages,
+        &r_msgs,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE_MESSAGES,
+    );
+
+    let r_extras = next_row(&mut area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.visuals_extra.identity_hide_extras_id,
+        &host.localize("Hide clan, flag & eyes"),
+        &mut cfg.identity_hide_extras,
+        &r_extras,
+        ROW_HEIGHT,
+        &CMD_IDENTITY_HIDE_EXTRAS,
+    );
+
     changed
 }
 

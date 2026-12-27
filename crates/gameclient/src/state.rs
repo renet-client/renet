@@ -872,6 +872,7 @@ pub struct GameState {
     pub(crate) enable_spectator_count: [i32; NUM_DUMMIES],
 
     pub(crate) managed_tee_render_infos: Vec<SharedTeeRenderInfo>,
+    pub(crate) default_tee_render_info: Option<SharedTeeRenderInfo>,
 
     pub(crate) last_update_tick: [i32; MAX],
     pub(crate) is_dummy_swapping: i32,
@@ -928,12 +929,17 @@ pub struct GameState {
     pub desktop_moved_tracker: renet_extented::PositionChangeTracker,
     pub unpause_move_tracker: renet_extented::PositionChangeTracker,
     pub close_chat_move_tracker: renet_extented::PositionChangeTracker,
+    pub close_menu_move_tracker: renet_extented::PositionChangeTracker,
     pub hooked_tracker: renet_extented::HookedByPlayerTracker,
     pub freeze_alone_tracker: renet_extented::FreezeAloneTracker,
     pub auto_reply_tracker: renet_extented::AutoReplyTracker,
     pub mention_bubbles: renet_extented::MentionBubblesState,
     pub chat_filter: renet_extented::ChatFilterState,
     pub hook_wheel: renet_extented::HookWheelTracker,
+    pub pet_state: renet_extented::PetState,
+    pub freeze_kill_tracker: renet_extented::FreezeKillTracker,
+    pub local_death_seq: [u64; NUM_DUMMIES],
+    pub ui_sounds: crate::ui_sounds::UiSounds,
 }
 
 impl GameState {
@@ -1010,6 +1016,7 @@ impl GameState {
             show_others: [SHOW_OTHERS_NOT_SET; NUM_DUMMIES],
             enable_spectator_count: [-1; NUM_DUMMIES],
             managed_tee_render_infos: Vec::new(),
+            default_tee_render_info: None,
             last_update_tick: [0; MAX],
             is_dummy_swapping: 0,
             char_order: CharOrder::default(),
@@ -1051,12 +1058,17 @@ impl GameState {
             desktop_moved_tracker: renet_extented::PositionChangeTracker::with_cooldown(5.0),
             unpause_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(1.5),
             close_chat_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
+            close_menu_move_tracker: renet_extented::PositionChangeTracker::with_cooldown(0.3),
             hooked_tracker: renet_extented::HookedByPlayerTracker::default(),
             freeze_alone_tracker: renet_extented::FreezeAloneTracker::default(),
             auto_reply_tracker: renet_extented::AutoReplyTracker::default(),
             mention_bubbles: renet_extented::MentionBubblesState::default(),
             chat_filter: renet_extented::ChatFilterState::default(),
             hook_wheel: renet_extented::HookWheelTracker::default(),
+            pet_state: renet_extented::PetState::default(),
+            freeze_kill_tracker: renet_extented::FreezeKillTracker::default(),
+            local_death_seq: [0; NUM_DUMMIES],
+            ui_sounds: crate::ui_sounds::UiSounds::new(),
         }
     }
 }

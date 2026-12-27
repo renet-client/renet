@@ -1442,6 +1442,7 @@ impl Scoreboard {
                     ui.gfx.quads_end();
                 } else {
                     let mut tee_info = client_data.render_info.clone();
+                    crate::gameclient::apply_identity_hide_tee(ctx, info.client_id, &mut tee_info);
                     tee_info.size *= tee_size_mod;
                     {
                         let rt = ctx.media.render_tools.borrow();
@@ -1460,9 +1461,22 @@ impl Scoreboard {
                     if self.mouse_unlocked {
                         let skin_rect = UiRect::new(tee_offset, row.y, tee_length, row.h);
                         let id = self.players[cid].player_button_id.id();
-                        ui.do_tooltip(id, &skin_rect, &client_data.skin_name, -1.0);
+                        let tip_skin = if ctx.gs.extented.identity_hide != 0
+                            && ctx.gs.extented.identity_hide_skin != 0
+                            && crate::gameclient::is_identity_hidden_client(ctx, info.client_id)
+                        {
+                            "default"
+                        } else {
+                            &client_data.skin_name
+                        };
+                        ui.do_tooltip(id, &skin_rect, tip_skin, -1.0);
                     }
                 }
+
+                let hide_client = crate::gameclient::is_identity_hidden_client(ctx, info.client_id);
+                let hide_extras = hide_client && ctx.gs.extented.identity_hide_extras != 0;
+                let masked_client_name =
+                    crate::gameclient::mask_identity_str(ctx, &client_data.name);
 
                 let player = &mut self.players[cid];
 
@@ -1474,10 +1488,10 @@ impl Scoreboard {
                             info.client_id,
                             ClientIdFormat::IndentAuto,
                         );
-                        s.push_str(&client_data.name);
+                        s.push_str(&masked_client_name);
                         s
                     } else {
-                        client_data.name.clone()
+                        masked_client_name
                     };
                     let show_muted =
                         ctx.gs.extented.scoreboard_show_muted != 0 && client_data.chat_ignore;
@@ -1556,7 +1570,7 @@ impl Scoreboard {
                 }
 
                 // clan
-                {
+                if !hide_extras {
                     let mut clan_color = text_color;
                     let local = ctx.gs.local_ids[ctx.dummy()];
                     if local >= 0 && client_data.clan == ctx.gs.clients[local as usize].clan {
@@ -1583,15 +1597,17 @@ impl Scoreboard {
                 }
 
                 // country flag
-                ctx.comps.country_flags().render(
-                    ui.gfx,
-                    client_data.country,
-                    ColorRgba::new(1.0, 1.0, 1.0, 0.5),
-                    country_offset,
-                    row.y + (spacing + country_flag_size) / 2.0,
-                    country_length,
-                    row.h - spacing - country_flag_size,
-                );
+                if !hide_extras {
+                    ctx.comps.country_flags().render(
+                        ui.gfx,
+                        client_data.country,
+                        ColorRgba::new(1.0, 1.0, 1.0, 0.5),
+                        country_offset,
+                        row.y + (spacing + country_flag_size) / 2.0,
+                        country_length,
+                        row.h - spacing - country_flag_size,
+                    );
+                }
 
                 // ping
                 let ping_color = if cfg_enable_ping_color {
@@ -1788,7 +1804,7 @@ impl Scoreboard {
             let cid = client_id as usize;
             match action {
                 PopupAction::ToggleFriend => {
-                    let name = ctx.gs.clients[cid].name.clone();
+                    let name = crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[cid].name);
                     let clan = ctx.gs.clients[cid].clan.clone();
                     let ignore_clan = ctx.config().cl_friends_ignore_clan != 0;
                     let friends = ctx.client.friends.clone();

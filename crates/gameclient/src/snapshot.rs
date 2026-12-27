@@ -415,6 +415,10 @@ fn process_events(ctx: &mut Ctx<'_>) {
         } else if ty == NETEVENTTYPE_DEATH {
             let ev: NetEventDeath = read_obj(&data);
             let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
+            let d = ctx.dummy();
+            if ev.client_id >= 0 && ev.client_id == ctx.gs.local_ids[d] {
+                ctx.gs.local_death_seq[d] = ctx.gs.local_death_seq[d].wrapping_add(1);
+            }
             crate::with_slot!(ctx, effects, |e, cx| e.player_death(
                 cx,
                 pos,
@@ -1162,6 +1166,7 @@ pub fn on_new_snapshot(ctx: &mut Ctx<'_>, dummy_swapped: bool) {
             .is_some()
         {
             // player died
+            ctx.gs.local_death_seq[d] = ctx.gs.local_death_seq[d].wrapping_add(1);
             ctx.gs.predicted_death.reset_client(local);
             ctx.comps.controls().on_player_death();
         }

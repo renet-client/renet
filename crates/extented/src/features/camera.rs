@@ -491,6 +491,181 @@ impl SpectatorTransitionState {
     }
 }
 
+/// Snapshot metadata for smooth camera transitions on local player death and respawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DeathTransitionSnapshot {
+    pub valid_state: bool,
+    pub spec_active: bool,
+    pub local_alive: bool,
+    pub death_seq: u64,
+    pub client_state: i32,
+    pub dummy: usize,
+    pub is_demo: bool,
+    pub demo_paused: bool,
+    pub demo_speed: f32,
+    pub demo_tick: i32,
+    pub tick_speed: i32,
+}
+
+/// Bounded-time C1 smooth camera transition from death position to spawn on respawn.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DeathTransitionState {
+    pub initialized: bool,
+    pub transitioning: bool,
+    pub position: Vec2,
+    has_been_alive: bool,
+    dead_hold: bool,
+    start_pos: Vec2,
+    elapsed_s: f32,
+    duration_s: f32,
+    retargeted: bool,
+    previous: DeathTransitionSnapshot,
+}
+
+impl DeathTransitionState {
+    pub fn reset(&mut self) {
+        self.initialized = false;
+        self.transitioning = false;
+        self.position = Vec2::default();
+        self.has_been_alive = false;
+        self.dead_hold = false;
+        self.start_pos = Vec2::default();
+        self.elapsed_s = 0.0;
+        self.duration_s = 0.0;
+        self.retargeted = false;
+        self.previous = DeathTransitionSnapshot::default();
+    }
+
+    pub fn update(
+        &mut self,
+        enabled: bool,
+        smoothness: i32,
+        input: DeathTransitionSnapshot,
+        current: Vec2,
+        target: Vec2,
+        dt: f32,
+    ) -> (Vec2, bool) {
+        if !enabled || !input.valid_state || smoothness <= 0 {
+            self.reset();
+            return (target, false);
+        }
+
+        let delta_t = dt.clamp(0.0, 0.25);
+        let mut hard_reset = !self.initialized
+            || !self.position.x.is_finite()
+            || !self.position.y.is_finite()
+            || self.previous.client_state != input.client_state
+            || self.previous.dummy != input.dummy
+            || self.previous.is_demo != input.is_demo;
+
+        if !hard_reset && input.is_demo {
+            let tick_delta = input.demo_tick - self.previous.demo_tick;
+            let expected_ticks =
+                (delta_t * input.demo_speed.max(0.0) * input.tick_speed.max(1) as f32).ceil()
+                    + 2.0;
+            if tick_delta < 0 || tick_delta as f32 > expected_ticks {
+                hard_reset = true;
+            }
+        }
+
+        if hard_reset {
+            self.initialized = true;
+            self.transitioning = false;
+            self.has_been_alive = input.local_alive && !input.spec_active;
+            self.dead_hold = false;
+            self.position = target;
+            self.start_pos = target;
+            self.elapsed_s = 0.0;
+            self.duration_s = 0.0;
+            self.retargeted = false;
+            self.previous = input;
+            return (target, false);
+        }
+
+        if input.spec_active {
+            self.dead_hold = false;
+            self.transitioning = false;
+            self.retargeted = false;
+            self.position = target;
+            self.previous = input;
+            return (target, false);
+        }
+
+        let died = input.death_seq != self.previous.death_seq
+            || (self.previous.local_alive && !input.local_alive);
+
+        if !input.local_alive {
+            if self.has_been_alive || died {
+                if !self.dead_hold {
+                    self.position = if self.transitioning {
+                        self.position
+                    } else if current.x.is_finite() && current.y.is_finite() {
+                        current
+                    } else {
+                        self.position
+                    };
+                    self.dead_hold = true;
+                }
+                self.transitioning = false;
+                self.retargeted = false;
+                self.previous = input;
+                return (self.position, true);
+            }
+            self.position = target;
+            self.previous = input;
+            return (target, false);
+        }
+
+        self.has_been_alive = true;
+        if self.dead_hold || died {
+            let was_transitioning = self.transitioning;
+            let start = if self.dead_hold || was_transitioning {
+                self.position
+            } else if current.x.is_finite() && current.y.is_finite() {
+                current
+            } else {
+                self.position
+            };
+            let s = smoothness.clamp(10, 100) as f32 / 100.0;
+            self.start_pos = start;
+            self.position = start;
+            self.elapsed_s = 0.0;
+            self.duration_s = 0.12 + 0.58 * s * s;
+            self.retargeted = was_transitioning;
+            self.dead_hold = false;
+            self.transitioning = true;
+        }
+
+        self.previous = input;
+
+        if !self.transitioning {
+            self.position = target;
+            return (target, false);
+        }
+
+        if delta_t > 0.0 {
+            self.elapsed_s += delta_t;
+        }
+        let duration = self.duration_s.max(0.001);
+        let t = (self.elapsed_s / duration).clamp(0.0, 1.0);
+        if t >= 1.0 {
+            self.position = target;
+            self.transitioning = false;
+            self.retargeted = false;
+            return (target, false);
+        }
+
+        let ease = if self.retargeted {
+            let inv = 1.0 - t;
+            1.0 - inv * inv * inv
+        } else {
+            t * t * (3.0 - 2.0 * t)
+        };
+        self.position = self.start_pos + (target - self.start_pos) * ease;
+        (self.position, true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,5 +786,75 @@ mod tests {
         }
         assert!(!still_active);
         assert_eq!(pos, fast_target);
+    }
+
+    #[test]
+    fn death_transition_holds_on_death_and_glides_on_respawn() {
+        let mut st = DeathTransitionState::default();
+        let alive = DeathTransitionSnapshot {
+            valid_state: true,
+            local_alive: true,
+            ..Default::default()
+        };
+        // Initial frame snaps to spawn without gliding.
+        let (p0, a0) = st.update(true, 50, alive, Vec2::default(), Vec2::new(100.0, 100.0), 0.016);
+        assert!(!a0);
+        assert_eq!(p0, Vec2::new(100.0, 100.0));
+
+        // Player moves to (800, 300) and dies.
+        let (p1, a1) = st.update(
+            true,
+            50,
+            alive,
+            Vec2::new(800.0, 300.0),
+            Vec2::new(800.0, 300.0),
+            0.016,
+        );
+        assert!(!a1);
+        assert_eq!(p1, Vec2::new(800.0, 300.0));
+
+        let dead = DeathTransitionSnapshot {
+            local_alive: false,
+            death_seq: 1,
+            ..alive
+        };
+        let (p2, a2) = st.update(
+            true,
+            50,
+            dead,
+            Vec2::new(800.0, 300.0),
+            Vec2::new(800.0, 300.0),
+            0.016,
+        );
+        assert!(a2);
+        assert_eq!(p2, Vec2::new(800.0, 300.0));
+
+        // Player respawns back at (100, 100) -> camera smoothly glides instead of snapping.
+        let respawned = DeathTransitionSnapshot {
+            local_alive: true,
+            death_seq: 1,
+            ..alive
+        };
+        let (p3, a3) = st.update(
+            true,
+            50,
+            respawned,
+            p2,
+            Vec2::new(100.0, 100.0),
+            0.05,
+        );
+        assert!(a3);
+        assert!(p3.x < 800.0 && p3.x > 100.0);
+        assert!(p3.y < 300.0 && p3.y > 100.0);
+
+        let mut pos = p3;
+        let mut active = a3;
+        for _ in 0..30 {
+            let res = st.update(true, 50, respawned, pos, Vec2::new(100.0, 100.0), 0.02);
+            pos = res.0;
+            active = res.1;
+        }
+        assert!(!active);
+        assert_eq!(pos, Vec2::new(100.0, 100.0));
     }
 }

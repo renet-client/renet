@@ -45,6 +45,7 @@ pub mod state;
 pub mod stdsort;
 pub mod text_storage;
 pub mod ui_glue;
+pub mod ui_sounds;
 pub mod util;
 
 pub use component::{Component, ComponentId, Components, Ctx, Media};

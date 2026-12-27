@@ -1,0 +1,15 @@
+NovaClient UI SFX — selection approved by project owner on 2026-10-20.
+JDSherbert — Ultimate UI SFX Pack (FREE): H1, S2, P1, P2.
+Kenyset [FREE SFX PACK]: D1, D2, D4, D5, D6.
+Short onset-aligned edits, 15 ms end fades, 48 kHz stereo Opus, peak-normalized preview sources.
+Original files supplied by the project owner; individual license records were not included in these folders.
+No Earshot runtime, models or pack extras are distributed.
+hover.opus: JDSherbert - Ultimate UI SFX Pack - Cursor - 1.wav (0.13 s)
+activate.opus: JDSherbert - Ultimate UI SFX Pack - Select - 2.wav (0.23 s)
+adjust.opus: ui-sounds-pack-2-sound-4-358895.mp3 (0.085 s)
+open.opus: JDSherbert - Ultimate UI SFX Pack - Popup Open - 1.wav (0.3 s)
+close.opus: JDSherbert - Ultimate UI SFX Pack - Popup Close - 1.wav (0.32 s)
+enable.opus: ui-sound-270349.mp3 (0.3 s)
+disable.opus: ui-sound-off-270300.mp3 (0.3 s)
+focus.opus: ui-sounds-pack-2-sound-1-358893.mp3 (0.14 s)
+tab.opus: ui-sounds-pack-2-sound-2-358896.mp3 (0.25 s)

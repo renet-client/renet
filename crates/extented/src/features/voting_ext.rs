@@ -2,6 +2,141 @@
 
 const FAILED_VOTE_TIMEOUT_S: f32 = 1.6;
 const DISPATCH_DELAY_AFTER_END_S: f32 = 0.20;
+pub const DEFAULT_AUTO_VOTE_FAR_TEXT: &str = "far %t min f4 pls";
+
+/// Parsed server chat notice announcing who started a vote and whether it was an option vote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerVoteNotice {
+    pub is_option_vote: bool,
+    pub caller_name: Option<String>,
+    pub option_desc: Option<String>,
+}
+
+fn has_non_option_vote_prefix(description: &str) -> bool {
+    let lower = description.trim_start().to_ascii_lowercase();
+    lower.starts_with("kick ")
+        || lower.starts_with("ban ")
+        || lower.starts_with("mute ")
+        || lower.starts_with("pause ")
+        || lower.starts_with("move ")
+}
+
+fn is_vote_header_or_funvote(description: &str) -> bool {
+    let lower = description.to_ascii_lowercase();
+    lower.contains("change map")
+        || lower.contains("no not change map")
+        || description.contains('\u{2610}')
+        || description.contains('\u{2612}')
+        || lower.contains("funvote")
+}
+
+/// Parses standard DDNet server chat vote announcements (`'name' called vote to change server option ...`).
+pub fn parse_server_vote_chat(msg: &str) -> Option<ServerVoteNotice> {
+    const OPTION_MARKER: &str = "' called vote to change server option '";
+    const FOR_VOTE_MARKER: &str = "' called for vote to ";
+    let trimmed = msg.trim();
+    if let Some(after_quote) = trimmed.strip_prefix('\'')
+        && let Some((caller, rest)) = after_quote.split_once(OPTION_MARKER)
+    {
+        let option = if let Some(stripped) = rest.strip_suffix('\'') {
+            stripped
+        } else if let Some(idx) = rest.rfind("' (")
+            && rest.ends_with(')')
+        {
+            &rest[..idx]
+        } else {
+            rest
+        };
+        return Some(ServerVoteNotice {
+            is_option_vote: true,
+            caller_name: (!caller.is_empty()).then(|| caller.to_owned()),
+            option_desc: (!option.is_empty()).then(|| option.to_owned()),
+        });
+    }
+    if let Some(after_quote) = trimmed.strip_prefix('\'')
+        && let Some((caller, _)) = after_quote.split_once(FOR_VOTE_MARKER)
+    {
+        return Some(ServerVoteNotice {
+            is_option_vote: false,
+            caller_name: (!caller.is_empty()).then(|| caller.to_owned()),
+            option_desc: None,
+        });
+    }
+    None
+}
+
+/// Returns `true` when `description` represents a map change or random map vote.
+pub fn is_map_change_vote(description: &str) -> bool {
+    if has_non_option_vote_prefix(description) || is_vote_header_or_funvote(description) {
+        return false;
+    }
+    let lower = description.to_ascii_lowercase();
+    let random_map = lower.contains("random");
+    let map_vote = !random_map
+        && (lower.contains("map:")
+            || description.contains('\u{2605}')
+            || description.contains('\u{2606}'));
+    map_vote || random_map
+}
+
+/// Returns `true` when the active vote is a server option change rather than ban/kick/pause/spectate.
+pub fn is_option_change_vote(description: &str, notice: Option<&ServerVoteNotice>) -> bool {
+    if has_non_option_vote_prefix(description) || is_vote_header_or_funvote(description) {
+        return false;
+    }
+    if let Some(n) = notice {
+        let same_vote = n
+            .option_desc
+            .as_deref()
+            .is_none_or(|opt| opt.eq_ignore_ascii_case(description));
+        if same_vote {
+            return n.is_option_vote;
+        }
+    }
+    is_map_change_vote(description)
+}
+
+/// Finds the client id of the player who called the vote by matching `'name'` in `description`.
+pub fn find_vote_caller_id<'a>(
+    description: &str,
+    clients: impl Iterator<Item = (usize, &'a str)>,
+) -> Option<usize> {
+    let lower_desc = description.to_ascii_lowercase();
+    let mut best: Option<(usize, usize)> = None;
+    for (cid, name) in clients {
+        if name.is_empty() {
+            continue;
+        }
+        let quoted = format!("'{}'", name.to_ascii_lowercase());
+        if lower_desc.contains(&quoted)
+            && best.is_none_or(|(_, best_len)| name.len() > best_len)
+        {
+            best = Some((cid, name.len()));
+        }
+    }
+    best.map(|(cid, _)| cid)
+}
+
+/// Formats the chat message sent on an automatic F4 vote.
+pub fn format_auto_vote_far_message(
+    template: &str,
+    race_minutes: i32,
+    caller_name: Option<&str>,
+    tag_caller: bool,
+) -> Option<String> {
+    let trimmed = template.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mins = race_minutes.max(0).to_string();
+    let body = trimmed.replace("%t", &mins);
+    if tag_caller
+        && let Some(caller) = caller_name.filter(|s| !s.is_empty())
+    {
+        return Some(format!("{caller}: {body}"));
+    }
+    Some(body)
+}
 
 /// Kind of queued player vote call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +168,7 @@ pub struct VoteExtTracker {
     dispatch_cooldown_s: f32,
     pending_attempt: Option<PendingVoteAttempt>,
     pub restored_reason: Option<String>,
+    last_server_vote: Option<ServerVoteNotice>,
 }
 
 impl VoteExtTracker {
@@ -41,6 +177,12 @@ impl VoteExtTracker {
         self.dispatch_cooldown_s = 0.0;
         self.pending_attempt = None;
         self.restored_reason = None;
+        self.last_server_vote = None;
+    }
+
+    /// Consumes the latest server chat vote announcement observed before `SvVoteSet`.
+    pub fn take_server_vote_notice(&mut self) -> Option<ServerVoteNotice> {
+        self.last_server_vote.take()
     }
 
     /// Replaces any pending queued vote with `vote` and sets a short post-vote dispatch delay.
@@ -74,6 +216,9 @@ impl VoteExtTracker {
 
     /// Immediately restores the pending reason when the server sends a rejection system message.
     pub fn on_server_message(&mut self, msg: &str, keep_failed_reason: bool) {
+        if let Some(notice) = parse_server_vote_chat(msg) {
+            self.last_server_vote = Some(notice);
+        }
         if !keep_failed_reason {
             return;
         }
@@ -187,5 +332,46 @@ mod tests {
             tracker.update(0.25, false, true, true);
         }
         assert_eq!(tracker.restored_reason.as_deref(), Some("lag"));
+    }
+
+    #[test]
+    fn classifies_option_votes_ignores_ban_pause_and_extracts_caller() {
+        assert!(is_map_change_vote("'Foo' called vote 'Map: Multimap'"));
+        assert!(is_map_change_vote("'Foo' called vote '★ Random Map'"));
+        assert!(!is_map_change_vote("Kick Bar"));
+        assert!(!is_map_change_vote("Ban Random"));
+        assert!(!is_map_change_vote("Pause Map: x"));
+        assert!(!is_map_change_vote("Move ★ to spectators"));
+        assert!(!is_map_change_vote("Mute Random"));
+
+        let opt_notice = parse_server_vote_chat(
+            "'Alice' called vote to change server option 'Restart map' (far)",
+        )
+        .expect("expected option notice");
+        assert!(opt_notice.is_option_vote);
+        assert_eq!(opt_notice.caller_name.as_deref(), Some("Alice"));
+        assert_eq!(opt_notice.option_desc.as_deref(), Some("Restart map"));
+        assert!(is_option_change_vote("Restart map", Some(&opt_notice)));
+
+        let kick_notice = parse_server_vote_chat("'Bob' called for vote to kick 'Alice' (afk)")
+            .expect("expected non-option notice");
+        assert!(!kick_notice.is_option_vote);
+        assert!(!is_option_change_vote("Ban 'Alice'", Some(&kick_notice)));
+        assert!(!is_option_change_vote("Move 'Random' to spectators", Some(&kick_notice)));
+
+        let caller = find_vote_caller_id(
+            "'Alice' called vote 'Map: Kobra'",
+            [(0, "Bob"), (1, "Alice")].into_iter(),
+        );
+        assert_eq!(caller, Some(1));
+
+        assert_eq!(
+            format_auto_vote_far_message("far %t min f4 pls", 12, Some("Alice"), true).as_deref(),
+            Some("Alice: far 12 min f4 pls"),
+        );
+        assert_eq!(
+            format_auto_vote_far_message("far %t min f4 pls", 12, Some("Alice"), false).as_deref(),
+            Some("far 12 min f4 pls"),
+        );
     }
 }

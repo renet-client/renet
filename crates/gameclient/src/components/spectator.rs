@@ -848,12 +848,11 @@ impl Component for Spectator {
                 );
                 text.text_ex(&mut gfx, &mut name_cursor, &id, None);
             }
-            text.text_ex(
-                &mut gfx,
-                &mut name_cursor,
+            let masked_name = crate::gameclient::mask_identity_str(
+                ctx,
                 &ctx.gs.clients[info.client_id as usize].name,
-                None,
             );
+            text.text_ex(&mut gfx, &mut name_cursor, &masked_name, None);
 
             if multi_view_activated {
                 let mv = ctx.comps.multi_view();
@@ -918,6 +917,7 @@ impl Component for Spectator {
 
             let client = &ctx.gs.clients[info.client_id as usize];
             let mut tee_info = client.render_info.clone();
+            crate::gameclient::apply_identity_hide_tee(ctx, info.client_id, &mut tee_info);
             tee_info.size *= tee_size_mod;
 
             {

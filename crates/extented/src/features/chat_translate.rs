@@ -80,6 +80,11 @@ pub fn url_encode_form(input: &str) -> String {
     out
 }
 
+/// Formats a detected provider language code as a short uppercase ISO label (e.g. `"ru"` -> `"RU"`).
+pub fn format_iso_lang_short(raw: &str) -> String {
+    raw.trim().to_ascii_uppercase()
+}
+
 /// Maps regional localization codes to provider-supported language codes.
 pub fn normalize_provider_lang_code(raw: &str, provider: i32) -> String {
     let code = raw.trim();
@@ -273,6 +278,8 @@ mod tests {
         assert_eq!(resolve_translate_target("zh-Hans", &ru, TRANSLATE_PROVIDER_LIBRE), "zh");
         assert_eq!(resolve_translate_target("sr-Cyrl", &ru, TRANSLATE_PROVIDER_GOOGLE), "sr");
         assert_eq!(normalize_provider_lang_code("EN", TRANSLATE_PROVIDER_GOOGLE), "en");
+        assert_eq!(format_iso_lang_short("ru"), "RU");
+        assert_eq!(format_iso_lang_short(" zh-cn "), "ZH-CN");
     }
 
     #[test]

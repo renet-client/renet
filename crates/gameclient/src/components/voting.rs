@@ -164,6 +164,77 @@ impl Voting {
         ctx.client.send_pack_msg_active(&msg, MSGFLAG_VITAL, false);
     }
 
+    /// Automatically votes no on server option change votes when race time exceeds configured threshold.
+    fn try_auto_vote_far(&self, ctx: &mut Ctx<'_>) {
+        let notice = ctx.gs.vote_ext.take_server_vote_notice();
+        if ctx.gs.extented.auto_vote_far == 0 {
+            return;
+        }
+        let local_id = ctx.gs.local_ids[ctx.dummy()];
+        let Ok(local_idx) = usize::try_from(local_id) else {
+            return;
+        };
+        if ctx.gs.clients.get(local_idx).is_some_and(|c| c.afk) {
+            return;
+        }
+        if !renet_extented::is_option_change_vote(&self.description, notice.as_ref()) {
+            return;
+        }
+        let race_minutes = crate::gameclient::current_race_time(ctx) / 60;
+        if race_minutes < ctx.gs.extented.auto_vote_far_time {
+            return;
+        }
+
+        let caller_id = notice
+            .as_ref()
+            .filter(|n| {
+                n.option_desc
+                    .as_deref()
+                    .is_none_or(|opt| opt.eq_ignore_ascii_case(&self.description))
+            })
+            .and_then(|n| n.caller_name.as_deref())
+            .and_then(|caller| {
+                ctx.gs
+                    .clients
+                    .iter()
+                    .enumerate()
+                    .find(|(_, c)| c.active && c.name == caller)
+                    .map(|(i, _)| i)
+            })
+            .or_else(|| {
+                renet_extented::find_vote_caller_id(
+                    &self.description,
+                    ctx.gs
+                        .clients
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| c.active)
+                        .map(|(i, c)| (i, c.name.as_str())),
+                )
+            });
+        if let Some(cid) = caller_id {
+            let caller = &ctx.gs.clients[cid];
+            let local_team = ctx.gs.teams.team(local_id);
+            let same_team = local_team != 0 && ctx.gs.teams.team(cid as i32) == local_team;
+            let is_self_or_dummy = ctx.gs.local_ids.contains(&(cid as i32));
+            if is_self_or_dummy || caller.friend || same_team {
+                return;
+            }
+        }
+
+        Self::vote(ctx, -1);
+        let caller_name = caller_id.map(|cid| ctx.gs.clients[cid].name.as_str());
+        let tag = ctx.gs.extented.auto_vote_far_tag != 0;
+        if let Some(msg) = renet_extented::format_auto_vote_far_message(
+            &ctx.gs.extented.auto_vote_far_text,
+            race_minutes,
+            caller_name,
+            tag,
+        ) {
+            crate::with_slot!(ctx, chat, |c, cx| c.send_chat(cx, 0, &msg));
+        }
+    }
+
     /// `SecondsLeft()`.
     pub fn seconds_left(&self) -> i32 {
         ((self.closetime - time_get()) / time_freq()) as i32
@@ -281,14 +352,16 @@ impl Voting {
             ui.label(&right_column, &buf, 6.0, TEXTALIGN_MR);
 
             props.max_width = left_column.w;
-            ui.do_label(&left_column, &self.description, 6.0, TEXTALIGN_ML, &props);
+            let vote_desc = crate::gameclient::mask_identity_str(ctx, &self.description);
+            ui.do_label(&left_column, &vote_desc, 6.0, TEXTALIGN_ML, &props);
 
             let (_, view) = view.h_split_top(3.0);
             let (row, view) = view.h_split_top(6.0);
+            let vote_reason = crate::gameclient::mask_identity_str(ctx, &self.reason);
             let buf = format!(
                 "{} {}",
                 crate::localization::localize("Reason:"),
-                self.reason
+                vote_reason
             );
             props.max_width = row.w;
             ui.do_label(&row, &buf, 6.0, TEXTALIGN_ML, &props);
@@ -590,6 +663,7 @@ impl Component for Voting {
                         );
                         ctx.comps.sounds = Some(s);
                     }
+                    self.try_auto_vote_far(ctx);
                 }
             }
             NetMsg::SvVoteStatus(m) => {

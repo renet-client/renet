@@ -800,6 +800,28 @@ pub const CMD_CHAT_DRAFT_SHARE_MODES: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Share saved chat draft between all chat and team chat",
 };
+pub const CMD_CHAT_DRAFT_RESET_SECS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_draft_reset_secs",
+    legacy_name: "re_chat_draft_reset_secs",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 3600,
+        unit: "s",
+    },
+    help: "Reset saved chat draft after this many seconds (0 = never)",
+};
+pub const CMD_CHAT_DRAFT_SAVED_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_draft_saved_notify",
+    legacy_name: "re_chat_draft_saved_notify",
+    kind: CommandValueKind::Bool,
+    help: "Show a notification center toast when a chat draft is saved",
+};
+pub const CMD_CHAT_DRAFT_RESET_NOTIFY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_chat_draft_reset_notify",
+    legacy_name: "re_chat_draft_reset_notify",
+    kind: CommandValueKind::Bool,
+    help: "Show a notification center toast when a saved chat draft expires",
+};
 pub const CMD_CHAT_SCROLL: ExtCommandSpec = ExtCommandSpec {
     name: "re_chat_scroll",
     legacy_name: "re_chat_scroll",
@@ -2224,6 +2246,76 @@ pub const CMD_MENU_ANIM_OTHER: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Animate start menu opening, dialogs, dropdowns, checkboxes, and inputs",
 };
+pub const CMD_MENU_UI_SOUNDS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sounds",
+    legacy_name: "re_menu_ui_sounds",
+    kind: CommandValueKind::Bool,
+    help: "Play subtle audio feedback for menu and interface interactions",
+};
+pub const CMD_MENU_UI_SOUND_HOVER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_hover",
+    legacy_name: "re_menu_ui_sound_hover",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when hovering a UI element",
+};
+pub const CMD_MENU_UI_SOUND_BUTTON: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_button",
+    legacy_name: "re_menu_ui_sound_button",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when clicking a button",
+};
+pub const CMD_MENU_UI_SOUND_CHECKBOX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_checkbox",
+    legacy_name: "re_menu_ui_sound_checkbox",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when toggling a checkbox",
+};
+pub const CMD_MENU_UI_SOUND_SLIDER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_slider",
+    legacy_name: "re_menu_ui_sound_slider",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when adjusting a slider or value selector",
+};
+pub const CMD_MENU_UI_SOUND_OPEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_open",
+    legacy_name: "re_menu_ui_sound_open",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when opening a menu or popup",
+};
+pub const CMD_MENU_UI_SOUND_CLOSE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_close",
+    legacy_name: "re_menu_ui_sound_close",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when closing a menu or popup",
+};
+pub const CMD_MENU_UI_SOUND_FOCUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_focus",
+    legacy_name: "re_menu_ui_sound_focus",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when focusing a text input field",
+};
+pub const CMD_MENU_UI_SOUND_TAB: ExtCommandSpec = ExtCommandSpec {
+    name: "re_menu_ui_sound_tab",
+    legacy_name: "re_menu_ui_sound_tab",
+    kind: CommandValueKind::Choice {
+        choices: &crate::config::UI_SOUND_CHOICE_NAMES,
+    },
+    help: "Sound played when switching menu or settings tabs",
+};
 pub const CMD_FROZEN_HAMMER_ICON: ExtCommandSpec = ExtCommandSpec {
     name: "re_frozen_hammer_icon",
     legacy_name: "re_frozen_hammer_icon",
@@ -2452,17 +2544,57 @@ pub const CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec
     },
     help: "Transition smoothness when switching spectator targets or modes",
 };
+pub const CMD_SMOOTH_DEATH_TRANSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_death_transition",
+    legacy_name: "re_smooth_death_transition",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly glide the camera from your death position to spawn on respawn",
+};
+pub const CMD_SMOOTH_DEATH_TRANSITION_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_death_transition_smoothness",
+    legacy_name: "re_smooth_death_transition_smoothness",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Smoothness of the death-to-spawn camera transition",
+};
 pub const CMD_UNPAUSE_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_unpause_on_move",
     legacy_name: "re_unpause_on_move",
     kind: CommandValueKind::Bool,
     help: "Leave /pause or /spec automatically when your tee coordinates change",
 };
+pub const CMD_UNPAUSE_ON_MOVE_ONLY_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_unpause_on_move_only_frozen",
+    legacy_name: "re_unpause_on_move_only_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Only trigger Unpause/unspec on position change while your tee is frozen",
+};
 pub const CMD_CLOSE_CHAT_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_close_chat_on_move",
     legacy_name: "re_close_chat_on_move",
     kind: CommandValueKind::Bool,
     help: "Close open chat automatically when your tee coordinates change",
+};
+pub const CMD_CLOSE_CHAT_ON_MOVE_ONLY_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_close_chat_on_move_only_frozen",
+    legacy_name: "re_close_chat_on_move_only_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Only trigger Close chat on position change while your tee is frozen",
+};
+pub const CMD_CLOSE_MENU_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_close_menu_on_move",
+    legacy_name: "re_close_menu_on_move",
+    kind: CommandValueKind::Bool,
+    help: "Close the pause menu automatically when your tee coordinates change",
+};
+pub const CMD_CLOSE_MENU_ON_MOVE_ONLY_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_close_menu_on_move_only_frozen",
+    legacy_name: "re_close_menu_on_move_only_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Only trigger Close pause menu on position change while your tee is frozen",
 };
 pub const CMD_CAMERA_DRIFT: ExtCommandSpec = ExtCommandSpec {
     name: "re_camera_drift",
@@ -2695,6 +2827,12 @@ pub const CMD_MENTION_BUBBLES_DURATION: ExtCommandSpec = ExtCommandSpec {
         unit: "s",
     },
     help: "Duration of chat mention bubbles in seconds",
+};
+pub const CMD_MENTION_BUBBLES_HIDE_IN_FLOATING_CHAT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_mention_bubbles_hide_in_floating_chat",
+    legacy_name: "re_mention_bubbles_hide_in_floating_chat",
+    kind: CommandValueKind::Bool,
+    help: "Hide on-screen mention bubbles when floating chat is enabled and the sender bubble is visible on screen",
 };
 pub const CMD_SCOREBOARD_SHOW_MUTED: ExtCommandSpec = ExtCommandSpec {
     name: "re_scoreboard_show_muted",
@@ -2944,6 +3082,18 @@ pub const CMD_BLOCK_PAUSE_ALLOW_SOLID_BELOW: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Allow /pause and /spec in midair when a clean solid block lies straight below your tee",
 };
+pub const CMD_BLOCK_PAUSE_ALLOW_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_allow_frozen",
+    legacy_name: "re_block_pause_allow_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Allow /pause and /spec in midair while your tee is frozen",
+};
+pub const CMD_BLOCK_PAUSE_DISALLOW_ON_PLAYERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_pause_disallow_on_players",
+    legacy_name: "re_block_pause_disallow_on_players",
+    kind: CommandValueKind::Bool,
+    help: "Disallow /pause and /spec when standing on other players instead of treating players as a surface",
+};
 pub const CMD_BLOCK_PAUSE_NOTIFY: ExtCommandSpec = ExtCommandSpec {
     name: "re_block_pause_notify",
     legacy_name: "re_block_pause_notify",
@@ -2967,6 +3117,18 @@ pub const CMD_BLOCK_CHAT_ALLOW_SOLID_BELOW: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_block_chat_allow_solid_below",
     kind: CommandValueKind::Bool,
     help: "Allow opening chat in midair when a clean solid block lies straight below your tee",
+};
+pub const CMD_BLOCK_CHAT_ALLOW_FROZEN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_allow_frozen",
+    legacy_name: "re_block_chat_allow_frozen",
+    kind: CommandValueKind::Bool,
+    help: "Allow opening chat in midair while your tee is frozen",
+};
+pub const CMD_BLOCK_CHAT_DISALLOW_ON_PLAYERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_block_chat_disallow_on_players",
+    legacy_name: "re_block_chat_disallow_on_players",
+    kind: CommandValueKind::Bool,
+    help: "Disallow opening chat when standing on other players instead of treating players as a surface",
 };
 pub const CMD_BLOCK_CHAT_NOTIFY: ExtCommandSpec = ExtCommandSpec {
     name: "re_block_chat_notify",
@@ -3003,6 +3165,174 @@ pub const CMD_HUD_LAST_NOTIFY_OFFSET_Y: ExtCommandSpec = ExtCommandSpec {
         unit: "",
     },
     help: "Vertical offset of the last-alive HUD bubble",
+};
+pub const CMD_PROFILE_SKIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_skin",
+    legacy_name: "re_profile_skin",
+    kind: CommandValueKind::Bool,
+    help: "Save and load skin in profiles",
+};
+pub const CMD_PROFILE_COLORS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_colors",
+    legacy_name: "re_profile_colors",
+    kind: CommandValueKind::Bool,
+    help: "Save and load colors in profiles",
+};
+pub const CMD_PROFILE_EMOTE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_emote",
+    legacy_name: "re_profile_emote",
+    kind: CommandValueKind::Bool,
+    help: "Save and load default eyes in profiles",
+};
+pub const CMD_PROFILE_NAME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_name",
+    legacy_name: "re_profile_name",
+    kind: CommandValueKind::Bool,
+    help: "Save and load name in profiles",
+};
+pub const CMD_PROFILE_CLAN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_clan",
+    legacy_name: "re_profile_clan",
+    kind: CommandValueKind::Bool,
+    help: "Save and load clan in profiles",
+};
+pub const CMD_PROFILE_FLAG: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_flag",
+    legacy_name: "re_profile_flag",
+    kind: CommandValueKind::Bool,
+    help: "Save and load country flag in profiles",
+};
+pub const CMD_PROFILE_OVERWRITE_CLAN_EMPTY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_profile_overwrite_clan_empty",
+    legacy_name: "re_profile_overwrite_clan_empty",
+    kind: CommandValueKind::Bool,
+    help: "Overwrite clan even when saved profile clan is empty",
+};
+pub const CMD_PET_SHOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pet_show",
+    legacy_name: "re_pet_show",
+    kind: CommandValueKind::Bool,
+    help: "Show floating companion pet tee",
+};
+pub const CMD_PET_SKIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pet_skin",
+    legacy_name: "re_pet_skin",
+    kind: CommandValueKind::Text,
+    help: "Skin name used for companion pet",
+};
+pub const CMD_PET_SIZE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pet_size",
+    legacy_name: "re_pet_size",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 500,
+        unit: "%",
+    },
+    help: "Pet size percentage relative to a tee",
+};
+pub const CMD_PET_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pet_alpha",
+    legacy_name: "re_pet_alpha",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Pet opacity percentage",
+};
+pub const CMD_FREEZE_KILL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_kill",
+    legacy_name: "re_freeze_kill",
+    kind: CommandValueKind::Bool,
+    help: "Automatically kill when touching freeze",
+};
+pub const CMD_FREEZE_KILL_ON_GROUND: ExtCommandSpec = ExtCommandSpec {
+    name: "re_freeze_kill_on_ground",
+    legacy_name: "re_freeze_kill_on_ground",
+    kind: CommandValueKind::Bool,
+    help: "Only trigger freeze auto-kill when frozen on ground",
+};
+pub const CMD_NAMEPLATE_FINISH_FLAG: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_finish_flag",
+    legacy_name: "re_nameplate_finish_flag",
+    kind: CommandValueKind::Bool,
+    help: "Show map finish flag to the right of player name",
+};
+pub const CMD_NAMEPLATE_SPEC_DIM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_spec_dim",
+    legacy_name: "re_nameplate_spec_dim",
+    kind: CommandValueKind::Bool,
+    help: "Dim overlapping nameplates around hovered player while spectating",
+};
+pub const CMD_IDENTITY_HIDE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide",
+    legacy_name: "re_identity_hide",
+    kind: CommandValueKind::Bool,
+    help: "Hide player identity on screen",
+};
+pub const CMD_IDENTITY_HIDE_DUMMY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_dummy",
+    legacy_name: "re_identity_hide_dummy",
+    kind: CommandValueKind::Bool,
+    help: "Apply identity hiding to dummy as well",
+};
+pub const CMD_IDENTITY_HIDE_NAME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_name",
+    legacy_name: "re_identity_hide_name",
+    kind: CommandValueKind::Bool,
+    help: "Replace nickname mentions on screen with configured alias",
+};
+pub const CMD_IDENTITY_HIDE_ALIAS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_alias",
+    legacy_name: "re_identity_hide_alias",
+    kind: CommandValueKind::Text,
+    help: "Alias shown in place of hidden nickname",
+};
+pub const CMD_IDENTITY_HIDE_SKIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_skin",
+    legacy_name: "re_identity_hide_skin",
+    kind: CommandValueKind::Bool,
+    help: "Force uncolored default skin for hidden player",
+};
+pub const CMD_IDENTITY_HIDE_MESSAGES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_messages",
+    legacy_name: "re_identity_hide_messages",
+    kind: CommandValueKind::Bool,
+    help: "Hide own sent messages locally in chat",
+};
+pub const CMD_IDENTITY_HIDE_EXTRAS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_identity_hide_extras",
+    legacy_name: "re_identity_hide_extras",
+    kind: CommandValueKind::Bool,
+    help: "Hide clan, country flag and reset eyes for hidden player",
+};
+pub const CMD_AUTO_VOTE_FAR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_vote_far",
+    legacy_name: "re_auto_vote_far",
+    kind: CommandValueKind::Bool,
+    help: "Automatically vote no on map change votes when far in race",
+};
+pub const CMD_AUTO_VOTE_FAR_TIME: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_vote_far_time",
+    legacy_name: "re_auto_vote_far_time",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 60,
+        unit: "min",
+    },
+    help: "Minimum race time in minutes for auto F4 vote",
+};
+pub const CMD_AUTO_VOTE_FAR_TAG: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_vote_far_tag",
+    legacy_name: "re_auto_vote_far_tag",
+    kind: CommandValueKind::Bool,
+    help: "Tag vote caller in chat when auto F4 triggers",
+};
+pub const CMD_AUTO_VOTE_FAR_TEXT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_auto_vote_far_text",
+    legacy_name: "re_auto_vote_far_text",
+    kind: CommandValueKind::Text,
+    help: "Chat message sent on auto F4 vote (%t = minutes)",
 };
 
 /// Hold-to-show stroke console command name for the jump height indicator.
@@ -3291,6 +3621,15 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_MENU_ANIM_HOVER,
     CMD_MENU_ANIM_SETTINGS,
     CMD_MENU_ANIM_OTHER,
+    CMD_MENU_UI_SOUNDS,
+    CMD_MENU_UI_SOUND_HOVER,
+    CMD_MENU_UI_SOUND_BUTTON,
+    CMD_MENU_UI_SOUND_CHECKBOX,
+    CMD_MENU_UI_SOUND_SLIDER,
+    CMD_MENU_UI_SOUND_OPEN,
+    CMD_MENU_UI_SOUND_CLOSE,
+    CMD_MENU_UI_SOUND_FOCUS,
+    CMD_MENU_UI_SOUND_TAB,
     CMD_UNPAUSE_ON_MOVE,
     CMD_CLOSE_CHAT_ON_MOVE,
     CMD_CAMERA_DRIFT,
@@ -3394,6 +3733,46 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_FREEZE_TIMER_DANGER_COLOR,
     CMD_SMOOTH_SPEC_TRANSITION,
     CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS,
+    CMD_SMOOTH_DEATH_TRANSITION,
+    CMD_SMOOTH_DEATH_TRANSITION_SMOOTHNESS,
+    CMD_CHAT_DRAFT_RESET_SECS,
+    CMD_CHAT_DRAFT_SAVED_NOTIFY,
+    CMD_CHAT_DRAFT_RESET_NOTIFY,
+    CMD_MENTION_BUBBLES_HIDE_IN_FLOATING_CHAT,
+    CMD_BLOCK_PAUSE_ALLOW_FROZEN,
+    CMD_BLOCK_CHAT_ALLOW_FROZEN,
+    CMD_BLOCK_PAUSE_DISALLOW_ON_PLAYERS,
+    CMD_BLOCK_CHAT_DISALLOW_ON_PLAYERS,
+    CMD_UNPAUSE_ON_MOVE_ONLY_FROZEN,
+    CMD_CLOSE_CHAT_ON_MOVE_ONLY_FROZEN,
+    CMD_CLOSE_MENU_ON_MOVE,
+    CMD_CLOSE_MENU_ON_MOVE_ONLY_FROZEN,
+    CMD_PROFILE_SKIN,
+    CMD_PROFILE_COLORS,
+    CMD_PROFILE_EMOTE,
+    CMD_PROFILE_NAME,
+    CMD_PROFILE_CLAN,
+    CMD_PROFILE_FLAG,
+    CMD_PROFILE_OVERWRITE_CLAN_EMPTY,
+    CMD_PET_SHOW,
+    CMD_PET_SKIN,
+    CMD_PET_SIZE,
+    CMD_PET_ALPHA,
+    CMD_FREEZE_KILL,
+    CMD_FREEZE_KILL_ON_GROUND,
+    CMD_NAMEPLATE_FINISH_FLAG,
+    CMD_NAMEPLATE_SPEC_DIM,
+    CMD_IDENTITY_HIDE,
+    CMD_IDENTITY_HIDE_DUMMY,
+    CMD_IDENTITY_HIDE_NAME,
+    CMD_IDENTITY_HIDE_ALIAS,
+    CMD_IDENTITY_HIDE_SKIN,
+    CMD_IDENTITY_HIDE_MESSAGES,
+    CMD_IDENTITY_HIDE_EXTRAS,
+    CMD_AUTO_VOTE_FAR,
+    CMD_AUTO_VOTE_FAR_TIME,
+    CMD_AUTO_VOTE_FAR_TAG,
+    CMD_AUTO_VOTE_FAR_TEXT,
 ];
 
 #[cfg(test)]
