@@ -77,6 +77,8 @@ struct ScoreInfo {
     round_rect_quad_container_index: i32,
     optional_name_text_container_index: TextContainerIndex,
     initialized: bool,
+    player_name_gradient: bool,
+    last_gradient_phase: f32,
 }
 
 impl ScoreInfo {
@@ -572,9 +574,32 @@ impl Hud {
                         // draw name of the flag holder
                         let id = (flag_carrier[t] % MAX_CLIENTS) as usize;
                         let name = crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id].name);
-                        if name != si.player_name_text || recreate_rect {
+                        let grad = crate::gameclient::gradient_splits_for_client(
+                            ctx,
+                            id as i32,
+                            &name,
+                            false,
+                        );
+                        let grad_active = grad.is_some();
+                        let grad_refresh = grad.as_ref().is_some_and(|(_, ph)| {
+                            renet_extented::phase_changed_enough(
+                                si.last_gradient_phase,
+                                *ph,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            )
+                        });
+                        if name != si.player_name_text
+                            || recreate_rect
+                            || si.player_name_gradient != grad_active
+                            || grad_refresh
+                        {
+                            let can_soft = si.optional_name_text_container_index.valid()
+                                && name == si.player_name_text
+                                && !recreate_rect
+                                && si.player_name_gradient
+                                && grad_active;
                             si.player_name_text = name.clone();
-
+                            si.player_name_gradient = grad_active;
                             let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
 
                             let mut cursor = TextCursor::default();
@@ -584,13 +609,29 @@ impl Hud {
                                 start_y + (t + 1) as f32 * 20.0 - 2.0,
                             ));
                             cursor.font_size = 8.0;
-                            text.recreate_text_container(
-                                gfx,
-                                &mut si.optional_name_text_container_index,
-                                &mut cursor,
-                                &name,
-                                None,
-                            );
+                            if let Some((splits, ph)) = grad {
+                                cursor.color_splits = splits;
+                                si.last_gradient_phase = ph;
+                            } else {
+                                si.last_gradient_phase = -1.0;
+                            }
+                            if can_soft {
+                                text.recreate_text_container_soft(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            } else {
+                                text.recreate_text_container(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            }
                         }
 
                         Self::render_score_text(text, gfx, &si.optional_name_text_container_index);
@@ -778,8 +819,24 @@ impl Hud {
                     if (0..MAX_CLIENTS).contains(&id) {
                         let name =
                             crate::gameclient::mask_identity_str(ctx, &ctx.gs.clients[id as usize].name);
-                        if recreate_rect {
+                        let grad =
+                            crate::gameclient::gradient_splits_for_client(ctx, id, &name, false);
+                        let grad_active = grad.is_some();
+                        let grad_refresh = grad.as_ref().is_some_and(|(_, ph)| {
+                            renet_extented::phase_changed_enough(
+                                si.last_gradient_phase,
+                                *ph,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            )
+                        });
+                        if recreate_rect || si.player_name_gradient != grad_active || grad_refresh {
+                            let can_soft = si.optional_name_text_container_index.valid()
+                                && name == si.player_name_text
+                                && !recreate_rect
+                                && si.player_name_gradient
+                                && grad_active;
                             si.player_name_text = name.clone();
+                            si.player_name_gradient = grad_active;
 
                             let mut cursor = TextCursor::default();
                             let w = text.text_width(gfx, 8.0, &name, None, -1.0, 0);
@@ -790,13 +847,29 @@ impl Hud {
                                 start_y + (t + 1) as f32 * 20.0 - 2.0,
                             ));
                             cursor.font_size = 8.0;
-                            text.recreate_text_container(
-                                gfx,
-                                &mut si.optional_name_text_container_index,
-                                &mut cursor,
-                                &name,
-                                None,
-                            );
+                            if let Some((splits, ph)) = grad {
+                                cursor.color_splits = splits;
+                                si.last_gradient_phase = ph;
+                            } else {
+                                si.last_gradient_phase = -1.0;
+                            }
+                            if can_soft {
+                                text.recreate_text_container_soft(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            } else {
+                                text.recreate_text_container(
+                                    gfx,
+                                    &mut si.optional_name_text_container_index,
+                                    &mut cursor,
+                                    &name,
+                                    None,
+                                );
+                            }
                         }
 
                         Self::render_score_text(text, gfx, &si.optional_name_text_container_index);
@@ -2551,14 +2624,31 @@ impl Hud {
             localize("Free-View")
         };
         let buf = crate::util::str_copy(&buf, 128);
-        text.text(
-            gfx,
-            w - 174.0,
-            h - 15.0 + (15.0 - 8.0) / 2.0,
-            8.0,
-            &buf,
-            -1.0,
-        );
+        let mut cursor = TextCursor {
+            font_size: 8.0,
+            ..TextCursor::default()
+        };
+        cursor.set_position(GVec2::new(w - 174.0, h - 15.0 + (15.0 - 8.0) / 2.0));
+        if !multi_view_active && spec_id != SPEC_FREEVIEW {
+            let player_name = &ctx.gs.clients[spec_id as usize].name;
+            if let Some((mut splits, _)) =
+                crate::gameclient::gradient_splits_for_client(ctx, spec_id, player_name, false)
+                && let Some(offset) = buf.rfind(player_name)
+            {
+                let shift = offset as i32;
+                for sp in &mut splits {
+                    sp.char_index += shift;
+                }
+                if shift > 0 {
+                    splits.insert(
+                        0,
+                        renet_text::TextColorSplit::new(0, shift, DEFAULT_TEXT_COLOR),
+                    );
+                }
+                cursor.color_splits = splits;
+            }
+        }
+        text.text_ex(gfx, &mut cursor, &buf, None);
 
         // draw the camera info
         if ctx.client.state() != ClientState::DemoPlayback
@@ -2976,11 +3066,13 @@ impl Hud {
             && {
                 let local_team = ctx.gs.teams.team(target_id);
                 let (entries, _) = collect_team_freeze_entries(ctx.gs, local_team);
+                let dummy_id = crate::gameclient::active_dummy_client_id(ctx, target_id);
                 renet_extented::should_show_last_notify(
                     &ctx.gs.extented,
                     local_team,
                     &entries,
                     Some(target_id as usize),
+                    dummy_id,
                 )
             };
         let factor = self
@@ -3613,7 +3705,25 @@ impl Component for Hud {
         {
             self.render_hud(ctx);
         }
-        self.render_cursor(ctx);
+        {
+            let world_aspect = renet_extented::stretch_aspect_for_scope(
+                &ctx.gs.extented,
+                renet_extented::StretchScope::World,
+            );
+            let hud_aspect = renet_extented::stretch_aspect_for_scope(
+                &ctx.gs.extented,
+                renet_extented::StretchScope::Hud,
+            );
+            ctx.media
+                .graphics
+                .borrow_mut()
+                .set_aspect_override(world_aspect);
+            self.render_cursor(ctx);
+            ctx.media
+                .graphics
+                .borrow_mut()
+                .set_aspect_override(hud_aspect);
+        }
     }
 
     fn on_message(&mut self, ctx: &mut Ctx<'_>, msg: &NetMsg) {

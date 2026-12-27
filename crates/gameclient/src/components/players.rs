@@ -47,6 +47,15 @@ fn with_alpha(c: ColorRgba, a: f32) -> ColorRgba {
     ColorRgba::new(c.r, c.g, c.b, a)
 }
 
+fn tee_glow_color(ri: &TeeRenderInfo, dummy: usize) -> ColorRgba {
+    let idx = dummy.min(ri.sixup.len() - 1);
+    if ri.sixup[idx].part_texture(SKINPART_BODY).is_valid() {
+        ri.sixup[idx].colors[SKINPART_BODY as usize]
+    } else {
+        ri.color_body
+    }
+}
+
 fn with_multiplied_alpha(c: ColorRgba, a: f32) -> ColorRgba {
     ColorRgba::new(c.r, c.g, c.b, c.a * a)
 }
@@ -794,10 +803,59 @@ impl Players {
         let d = distance(pos, hook_pos);
         let dir = normalize(pos - hook_pos);
 
+        let hook_glow_color = if renet_extented::should_render_hook_glow(
+            &ctx.gs.extented,
+            client_id,
+            ctx.gs.local_ids,
+            ctx.gs.snap.spec_info.active,
+            ctx.gs.snap.spec_info.spectator_id,
+        ) {
+            let col = renet_extented::resolve_hook_glow_color(
+                &ctx.gs.extented,
+                tee_glow_color(&render_info, ctx.config().cl_dummy as usize),
+                d * 0.05,
+                ctx.client.global_time() as f64,
+            );
+            renet_extented::render_hook_glow_chain(
+                &mut gfx,
+                pos,
+                hook_pos,
+                col,
+                ctx.gs.extented.hook_glow_thickness as f32,
+                ctx.gs.extented.hook_glow_intensity as f32 / 100.0,
+                alpha,
+            );
+            Some(col)
+        } else {
+            None
+        };
+
         gfx.texture_set(ctx.gs.game_skin.sprite_hook_head);
         gfx.quads_set_rotation(angle(dir) + PI);
         // render head
         let mut quad_offset = NUM_WEAPONS * 2 + 2;
+        if let Some(glow_col) = hook_glow_color {
+            let glow_int = alpha * (ctx.gs.extented.hook_glow_intensity as f32 / 100.0);
+            let head_pad = 1.0 + (ctx.gs.extented.hook_glow_thickness as f32 * 0.045);
+            gfx.blend_additive();
+            for (scale_mul, a_mul) in [(head_pad + 0.14, 0.32), (head_pad, 0.46)] {
+                gfx.set_color_rgba(
+                    glow_col.r,
+                    glow_col.g,
+                    glow_col.b,
+                    (glow_int * a_mul).min(0.95),
+                );
+                gfx.render_quad_container_as_sprite(
+                    self.weapon_emote_quad_container_index,
+                    quad_offset,
+                    hook_pos.x,
+                    hook_pos.y,
+                    scale_mul,
+                    scale_mul,
+                );
+            }
+            gfx.blend_normal();
+        }
         set_rgb_tint_color(ctx, &mut gfx, client_id, ctx.gs.extented.rgb_hook != 0, alpha);
         gfx.render_quad_container_as_sprite(
             self.weapon_emote_quad_container_index,
@@ -1231,13 +1289,31 @@ impl Players {
                 }
             } else {
                 let mut gfx = ctx.media.graphics.borrow_mut();
-                // TODO: should be an animation
                 let mut recoil = 0.0;
                 let a = attack_ticks_passed / 5.0;
                 if a < 1.0 {
                     recoil = (a * PI).sin();
                 }
-                weapon_position = position + dir * w.offsetx - dir * recoil * 10.0;
+                let mut weapon_ang = state.attach.angle * PI * 2.0 + ang;
+                let (kick_back, lift, pitch_kick, override_recoil) = if player.weapon == WEAPON_GUN {
+                    renet_extented::pistol_visual_recoil(&ctx.gs.extented, attack_ticks_passed)
+                } else {
+                    (0.0, 0.0, 0.0, false)
+                };
+                if pitch_kick > 0.0 {
+                    weapon_ang += if dir.x < 0.0 { pitch_kick } else { -pitch_kick };
+                }
+                let total_back = if override_recoil {
+                    kick_back
+                } else {
+                    recoil * 10.0
+                };
+                let up_vec = if dir.x < 0.0 {
+                    Vec2::new(-dir.y, dir.x)
+                } else {
+                    Vec2::new(dir.y, -dir.x)
+                };
+                weapon_position = position + dir * w.offsetx - dir * total_back + up_vec * lift;
                 weapon_position.y += w.offsety;
                 if is_sit {
                     weapon_position.y += 3.0;
@@ -1245,7 +1321,7 @@ impl Players {
                 if player.weapon == WEAPON_GUN && cfg.cl_old_gun_position != 0 {
                     weapon_position.y -= 8.0;
                 }
-                gfx.quads_set_rotation(state.attach.angle * PI * 2.0 + ang);
+                gfx.quads_set_rotation(weapon_ang);
                 gfx.render_quad_container_as_sprite(
                     self.weapon_emote_quad_container_index,
                     quad_offset,
@@ -1253,6 +1329,26 @@ impl Players {
                     weapon_position.y,
                     1.0,
                     1.0,
+                );
+            }
+
+            if client_id >= 0 {
+                let mut offset_y = -w.muzzleoffsety;
+                if dir.x < 0.0 {
+                    offset_y = -offset_y;
+                }
+                let dir_y = Vec2::new(-dir.y, dir.x);
+                let fx_muzzle = weapon_position + dir * w.muzzleoffsetx + dir_y * offset_y;
+                ctx.gs.pistol_fx.observe_pistol_shot(
+                    client_id as usize,
+                    player.weapon,
+                    player.attack_tick,
+                    attack_ticks_passed,
+                    fx_muzzle,
+                    weapon_position,
+                    dir,
+                    alpha,
+                    &ctx.gs.extented,
                 );
             }
 
@@ -1334,6 +1430,18 @@ impl Players {
                 ),
                 _ => {}
             }
+        } else if client_id >= 0 {
+            ctx.gs.pistol_fx.observe_pistol_shot(
+                client_id as usize,
+                -1,
+                player.attack_tick,
+                attack_ticks_passed,
+                position,
+                position,
+                dir,
+                alpha,
+                &ctx.gs.extented,
+            );
         }
 
         let tee_emote = if ctx.gs.extented.identity_hide != 0
@@ -1705,15 +1813,18 @@ impl Component for Players {
                 }
             }
             crate::gameclient::apply_identity_hide_tee(ctx, i as i32, &mut ri);
+            let ch = &ctx.gs.snap.characters[i];
+            if ctx.gs.clients[i].active && ch.active && ctx.gs.clients[i].team != renet_protocol::game::TEAM_SPECTATORS {
+                ri.stretch = ctx.gs.tee_elastic.stretch_for(i, &ctx.gs.extented);
+            } else {
+                ctx.gs.tee_elastic.clear_client(i);
+                ctx.gs.pistol_fx.clear_client(i);
+            }
             render_infos.push(ri);
         }
 
         // get screen edges to avoid rendering offscreen
         let mut screen_rect = ctx.media.graphics.borrow().screen();
-        // expand the edges to prevent popping in/out onscreen
-        //
-        // it is assumed that the tee, all its weapons, and emotes fit into a 200x200 box centered on the tee
-        // this may need to be changed or calculated differently in the future
         let player_border_buffer = 100.0;
         screen_rect.expand(player_border_buffer, player_border_buffer);
 
@@ -1859,6 +1970,11 @@ impl Component for Players {
                 render_last_id,
                 0.0,
             );
+        }
+
+        {
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            ctx.gs.pistol_fx.render(&mut gfx);
         }
 
         self.render_pet(ctx);

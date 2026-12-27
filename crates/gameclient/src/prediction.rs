@@ -100,11 +100,21 @@ pub fn play_fx(ctx: &mut Ctx<'_>, fx: Vec<PredictionFx>) {
                 crate::with_slot!(ctx, effects, |e, cx| e.player_death(cx, pos, cid, 1.0))
             }
             PredictionFx::PlayAndRecord(sound, pos) => {
+                if sound == SOUND_PLAYER_JUMP {
+                    ctx.gs
+                        .shockwaves
+                        .emit_jump(pos + Vec2::new(0.0, 14.0), true, &ctx.gs.extented);
+                }
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_and_record(ctx, CHN_WORLD, sound, 1.0, pos);
                 ctx.comps.sounds = Some(s);
             }
             PredictionFx::PlayAt(sound, pos) => {
+                if sound == SOUND_PLAYER_JUMP {
+                    ctx.gs
+                        .shockwaves
+                        .emit_jump(pos + Vec2::new(0.0, 14.0), true, &ctx.gs.extented);
+                }
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_at(ctx, CHN_WORLD, sound, 1.0, pos);
                 ctx.comps.sounds = Some(s);

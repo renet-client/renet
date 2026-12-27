@@ -456,6 +456,7 @@ pub struct Graphics {
     drawable_height: i32,
     screen_refresh_rate: i32,
     screen_hidpi_scale: f32,
+    aspect_override: Option<f32>,
     desktop_size: (i32, i32),
 
     /// `g_Config` (the gfx part); the frontend writes back what changed.
@@ -530,6 +531,7 @@ impl Graphics {
             drawable_height: -1,
             screen_refresh_rate: -1,
             screen_hidpi_scale: 0.0,
+            aspect_override: None,
             desktop_size: (0, 0),
             config,
             state: State {
@@ -610,8 +612,14 @@ impl Graphics {
     pub fn screen_size(&self) -> Vec2 {
         Vec2::new(self.screen_width as f32, self.screen_height as f32)
     }
+    pub fn raw_screen_aspect(&self) -> f32 {
+        self.screen_width as f32 / self.screen_height.max(1) as f32
+    }
     pub fn screen_aspect(&self) -> f32 {
-        self.screen_width as f32 / self.screen_height as f32
+        self.aspect_override.unwrap_or_else(|| self.raw_screen_aspect())
+    }
+    pub fn set_aspect_override(&mut self, aspect: Option<f32>) {
+        self.aspect_override = aspect.filter(|a| *a > 0.01);
     }
     pub fn screen_hidpi_scale(&self) -> f32 {
         self.screen_hidpi_scale
@@ -3376,6 +3384,21 @@ impl Graphics {
         self.kick_command_buffer();
         self.wait_for_idle();
         image.lock().unwrap().take()
+    }
+
+    /// Configures frame-blending motion blur on the active backend.
+    pub fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        self.backend.set_motion_blur(enabled, strength);
+    }
+
+    /// Configures 3D color LUT post-processing (`1024x32` RGBA8) on the active backend.
+    pub fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        self.backend.set_color_lut(enabled, version, lut_rgba);
+    }
+
+    /// Configures screen-space jump shockwave distortion rings on the active backend.
+    pub fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        self.backend.set_shockwaves(aspect, waves);
     }
 
     /// `Swap`: ends the frame.

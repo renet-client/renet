@@ -427,7 +427,17 @@ fn process_events(ctx: &mut Ctx<'_>) {
             ));
         } else if ty == NETEVENTTYPE_SOUNDWORLD {
             let ev: NetEventSoundWorld = read_obj(&data);
+            let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
             let cfg = ctx.client.config();
+            let pred_handled = ctx
+                .gs
+                .predicted_world
+                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, ev.sound_id));
+            if !pred_handled && ev.sound_id == renet_protocol::game::SOUND_PLAYER_JUMP {
+                ctx.gs
+                    .shockwaves
+                    .emit_jump(pos + Vec2::new(0.0, 14.0), false, &ctx.gs.extented);
+            }
             if cfg.snd_game == 0 {
                 continue;
             }
@@ -437,12 +447,7 @@ fn process_events(ctx: &mut Ctx<'_>) {
             {
                 continue;
             }
-            let pos = Vec2::new(ev.common.x as f32, ev.common.y as f32);
-            if !ctx
-                .gs
-                .predicted_world
-                .check_predicted_event_handled(&PredictedEvent::new(ty, pos, -1, tick, ev.sound_id))
-            {
+            if !pred_handled {
                 let mut s = ctx.comps.sounds.take().expect("sounds busy");
                 s.play_at(
                     ctx,

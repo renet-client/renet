@@ -499,6 +499,14 @@ impl Chat {
         (true, self.mode == MODE_TEAM, text)
     }
 
+    pub fn raw_input_string(&self) -> String {
+        if self.mode == MODE_NONE {
+            String::new()
+        } else {
+            self.input.displayed_string()
+        }
+    }
+
     /// `EnableMode(Team)`.
     pub fn enable_mode(&mut self, ctx: &mut Ctx<'_>, team: i32) {
         if ctx.client.state() == ClientState::DemoPlayback {

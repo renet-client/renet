@@ -466,6 +466,10 @@ impl EffectsApi for Effects {
     }
 
     fn hammer_hit(&mut self, ctx: &mut Ctx<'_>, pos: Vec2, alpha: f32, volume: f32) {
+        if ctx.gs.extented.tee_elastic != 0 {
+            let clients = active_tee_positions(ctx);
+            ctx.gs.tee_elastic.trigger_near(pos, Vec2::new(1.0, 0.0), 64.0, 0.30, clients);
+        }
         if ctx.gs.extented.hammer_hit != 0 {
             let style = ctx.gs.extented.hammer_hit_style;
             let (angle, color) = resolve_hammer_hit_params(ctx, pos);
@@ -487,6 +491,13 @@ impl EffectsApi for Effects {
         }
         play_at(ctx, SOUND_HAMMER_HIT, volume, pos);
     }
+}
+
+fn active_tee_positions(ctx: &Ctx<'_>) -> Vec<(usize, Vec2)> {
+    (0..ctx.gs.clients.len())
+        .filter(|&i| ctx.gs.clients[i].active && ctx.gs.snap.characters[i].active)
+        .map(|i| (i, ctx.gs.clients[i].render_pos))
+        .collect()
 }
 
 fn hammer_client_sample(ctx: &Ctx<'_>, client_id: usize, pos: Vec2) -> Option<(Vec2, f32, i32, i32)> {

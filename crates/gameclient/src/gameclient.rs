@@ -97,6 +97,94 @@ pub fn is_identity_hidden_client(ctx: &Ctx<'_>, client_id: i32) -> bool {
     )
 }
 
+pub(crate) fn client_skin_gradient_colors(
+    gs: &GameState,
+    cid: usize,
+) -> (renet_graphics::ColorRgba, renet_graphics::ColorRgba) {
+    let info = &gs.clients[cid].render_info;
+    if info.custom_colored_skin {
+        (info.color_body, info.color_feet)
+    } else {
+        (
+            info.blood_color,
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+        )
+    }
+}
+
+pub(crate) fn gradient_sig(
+    ext: &renet_extented::ExtentedConfig,
+    body: renet_graphics::ColorRgba,
+    feet: renet_graphics::ColorRgba,
+) -> (i32, i32, [u32; 4], [u8; 8]) {
+    let pack = |c: renet_graphics::ColorRgba| -> u32 {
+        (((c.r * 255.0) as u32) << 16) | (((c.g * 255.0) as u32) << 8) | ((c.b * 255.0) as u32)
+    };
+    (
+        ext.nameplate_gradient_mode,
+        ext.nameplate_gradient_color_count,
+        [
+            ext.nameplate_gradient_color1,
+            ext.nameplate_gradient_color2,
+            ext.nameplate_gradient_color3,
+            ext.nameplate_gradient_color4,
+        ],
+        [
+            (pack(body) >> 16) as u8,
+            (pack(body) >> 8) as u8,
+            pack(body) as u8,
+            (pack(feet) >> 16) as u8,
+            (pack(feet) >> 8) as u8,
+            pack(feet) as u8,
+            ext.nameplate_gradient_target as u8,
+            ext.nameplate_gradient_animate_speed as u8,
+        ],
+    )
+}
+
+pub(crate) fn gradient_splits_for_client(
+    ctx: &Ctx<'_>,
+    cid: i32,
+    text: &str,
+    for_clan: bool,
+) -> Option<(Vec<renet_text::TextColorSplit>, f32)> {
+    let ext = &ctx.gs.extented;
+    let enabled = if for_clan {
+        ext.nameplate_gradient_clan != 0
+    } else {
+        ext.nameplate_gradient != 0
+    };
+    if !enabled || text.is_empty() {
+        return None;
+    }
+    let is_demo = ctx.client.state() == ClientState::DemoPlayback;
+    if !renet_extented::applies_to_client(
+        cid,
+        &ctx.gs.local_ids,
+        ctx.gs.snap.spec_info.active,
+        ctx.gs.snap.spec_info.spectator_id,
+        ctx.gs.snap.local_client_id,
+        is_demo,
+        ext.nameplate_gradient_target,
+    ) {
+        return None;
+    }
+    let (body, feet) = usize::try_from(cid)
+        .ok()
+        .filter(|&i| i < ctx.gs.clients.len())
+        .map(|i| client_skin_gradient_colors(ctx.gs, i))
+        .unwrap_or((
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+            renet_graphics::ColorRgba::new(1.0, 1.0, 1.0, 1.0),
+        ));
+    let phase = renet_extented::animate_phase(
+        ctx.client.global_time() as f64,
+        ext.nameplate_gradient_animate_speed,
+    );
+    let splits = renet_extented::build_animated_text_splits(text, body, feet, ext, phase);
+    Some((splits, phase))
+}
+
 pub fn mask_identity_str(ctx: &Ctx<'_>, text: &str) -> String {
     if ctx.gs.extented.identity_hide == 0 || ctx.gs.extented.identity_hide_name == 0 {
         return text.to_owned();
@@ -774,8 +862,12 @@ pub fn on_reset(ctx: &mut Ctx<'_>) {
 
     gs.outline_grid.clear();
     gs.tee_tail.reset();
+    gs.particles_3d.world.reset();
     gs.cursor_draw.reset();
     gs.hammer_hit_fx.reset();
+    gs.pistol_fx.reset();
+    gs.tee_elastic.reset();
+    gs.shockwaves.reset();
     gs.notifications.reset();
     gs.notifications_last_friend_time = None;
     gs.vote_ext.reset();
@@ -1079,6 +1171,19 @@ fn update_pause_moved_notification(ctx: &mut Ctx<'_>, dt_s: f32) {
     }
 }
 
+pub(crate) fn active_dummy_client_id(ctx: &Ctx<'_>, target_id: i32) -> Option<usize> {
+    if target_id >= 0
+        && target_id == ctx.gs.snap.local_client_id
+        && ctx.client.dummy_connected()
+    {
+        usize::try_from(ctx.gs.local_ids[1 - ctx.dummy()])
+            .ok()
+            .filter(|&did| did != target_id as usize)
+    } else {
+        None
+    }
+}
+
 fn update_last_alive_notification(ctx: &mut Ctx<'_>) {
     if ctx.gs.extented.notify_center == 0 || ctx.gs.extented.notify_last_alive == 0 {
         ctx.gs.notifications.last_alive_tracker.reset();
@@ -1101,10 +1206,13 @@ fn update_last_alive_notification(ctx: &mut Ctx<'_>) {
         let team_ok = ctx.gs.extented.notify_last_alive_team_only == 0 || local_team != 0;
         if team_ok {
             let (entries, _) = crate::components::hud::collect_team_freeze_entries(ctx.gs, local_team);
-            let found = renet_extented::find_last_unfrozen_in_team(
+            let dummy_id = active_dummy_client_id(ctx, target_id);
+            let found = renet_extented::find_last_unfrozen_in_team_filtered(
                 &entries,
                 ctx.gs.extented.notify_last_alive_others != 0,
                 Some(target_id as usize),
+                ctx.gs.extented.notify_last_alive_ignore_dummy != 0,
+                dummy_id,
             );
             (true, found)
         } else {
@@ -1220,6 +1328,21 @@ fn update_positions(ctx: &mut Ctx<'_>) {
     crate::prediction::update_rendered_characters(ctx);
 }
 
+fn stretch_scope_for_component(id: crate::component::ComponentId) -> renet_extented::StretchScope {
+    use crate::component::ComponentId::*;
+    match id {
+        Menus | MenuBackground => renet_extented::StretchScope::Menu,
+        Hud | Spectator | InfoMessages | Chat | Broadcast | DebugHud | TouchControls
+        | Scoreboard | Statboard | Motd | ImportantAlert => renet_extented::StretchScope::Hud,
+        Background | MapLayersBackground | ParticlesTrail | ParticlesTrailExtra | Items
+        | Players | MapLayersForeground | ParticlesExplosions | NamePlates | ParticlesExtra
+        | ParticlesGeneral | FreezeBars | DamageInd | Ghost | Emoticon | BindWheel => {
+            renet_extented::StretchScope::World
+        }
+        _ => renet_extented::StretchScope::Native,
+    }
+}
+
 /// `OnRender()`.
 pub fn on_render(ctx: &mut Ctx<'_>) {
     let cfg = ctx.client.config();
@@ -1232,10 +1355,16 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
         false,
     )
     .to_rgba();
-    ctx.media
-        .graphics
-        .borrow_mut()
-        .clear(clear.x, clear.y, clear.z, false);
+    let (cc_active, cc_ver, cc_lut) = ctx.gs.color_lut_cache.update(&ctx.gs.extented);
+    {
+        let mut gfx = ctx.media.graphics.borrow_mut();
+        gfx.set_motion_blur(
+            ctx.gs.extented.motion_blur != 0,
+            ctx.gs.extented.motion_blur_strength,
+        );
+        gfx.set_color_lut(cc_active, cc_ver, cc_lut);
+        gfx.clear(clear.x, clear.y, clear.z, false);
+    }
 
     // check if multi view got activated
     let mut mv = ctx.comps.multi_view.take().expect("multiview busy");
@@ -1281,9 +1410,56 @@ pub fn on_render(ctx: &mut Ctx<'_>) {
 
     crate::prediction::update_spectator_cursor(ctx);
 
-    // render all systems
-    ctx.for_all(|c, ctx| c.on_render(ctx));
-    crate::ui_glue::with_ui(ctx, |ui, _| ui.on_render_tooltip());
+    {
+        let dt = if is_world_paused(ctx.gs) {
+            0.0
+        } else {
+            ctx.client.render_frame_time() * get_animation_playback_speed(ctx)
+        };
+        if dt > 0.0 {
+            ctx.gs.tee_elastic.step_all(dt);
+            ctx.gs.pistol_fx.step(dt, &ctx.gs.outline_grid);
+        }
+        let cam_center = ctx.comps.camera().center;
+        let cam_zoom = ctx.comps.camera().zoom;
+        let raw_aspect = ctx.media.graphics.borrow().raw_screen_aspect();
+        let world_aspect = renet_extented::stretch_aspect_for_scope(
+            &ctx.gs.extented,
+            renet_extented::StretchScope::World,
+        )
+        .unwrap_or(raw_aspect);
+        let (sw_aspect, sw_waves) = ctx.gs.shockwaves.step_and_pack(
+            dt,
+            cam_center,
+            cam_zoom,
+            world_aspect,
+            ctx.gs.extented.jump_shockwave != 0,
+        );
+        ctx.media
+            .graphics
+            .borrow_mut()
+            .set_shockwaves(sw_aspect, &sw_waves);
+    }
+
+    // render all systems with per-scope aspect stretch overrides
+    ctx.for_all_with_id(|id, c, ctx| {
+        let scope = stretch_scope_for_component(id);
+        let aspect = renet_extented::stretch_aspect_for_scope(&ctx.gs.extented, scope);
+        ctx.media.graphics.borrow_mut().set_aspect_override(aspect);
+        c.on_render(ctx);
+    });
+    {
+        let menu_aspect = renet_extented::stretch_aspect_for_scope(
+            &ctx.gs.extented,
+            renet_extented::StretchScope::Menu,
+        );
+        ctx.media
+            .graphics
+            .borrow_mut()
+            .set_aspect_override(menu_aspect);
+        crate::ui_glue::with_ui(ctx, |ui, _| ui.on_render_tooltip());
+        ctx.media.graphics.borrow_mut().set_aspect_override(None);
+    }
 
     // clear all events/input for this frame
     ctx.client.input.state_mut().clear();

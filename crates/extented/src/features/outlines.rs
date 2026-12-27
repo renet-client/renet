@@ -67,6 +67,10 @@ impl OutlineMapGrid {
         }
     }
 
+    pub fn dimensions(&self) -> (i32, i32) {
+        (self.width, self.height)
+    }
+
     pub fn get(&self, x: i32, y: i32) -> OutlineTileKind {
         if self.width <= 0 || self.height <= 0 {
             return OutlineTileKind::None;

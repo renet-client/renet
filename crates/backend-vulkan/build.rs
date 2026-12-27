@@ -11,6 +11,7 @@ struct ShaderSpec {
 
 const SHADERS: &[ShaderSpec] = &[
     ShaderSpec { args: &[], input: "prim.frag", output: "prim.frag.spv" },
+    ShaderSpec { args: &[], input: "color_lut.frag", output: "color_lut.frag.spv" },
     ShaderSpec { args: &[], input: "prim.vert", output: "prim.vert.spv" },
     ShaderSpec { args: &["-DTW_TEXTURED"], input: "prim.frag", output: "prim_textured.frag.spv" },
     ShaderSpec { args: &["-DTW_TEXTURED"], input: "prim.vert", output: "prim_textured.vert.spv" },

@@ -449,11 +449,10 @@ impl SpectatorTransitionState {
                 } else {
                     self.position
                 };
-                let s = smoothness.clamp(10, 100) as f32 / 100.0;
                 self.start_pos = start;
                 self.position = start;
                 self.elapsed_s = 0.0;
-                self.duration_s = 0.08 + 0.34 * s * s;
+                self.duration_s = compute_glide_duration(smoothness, 0.08, 0.34);
                 self.retargeted = was_transitioning;
                 self.transitioning = true;
             }
@@ -470,24 +469,151 @@ impl SpectatorTransitionState {
             self.elapsed_s += delta_t;
         }
         let duration = self.duration_s.max(0.001);
-        let t = (self.elapsed_s / duration).clamp(0.0, 1.0);
-        if t >= 1.0 {
-            self.position = target;
+        let (next_pos, active) =
+            step_glide_curve(self.start_pos, target, self.elapsed_s, duration, self.retargeted);
+        self.position = next_pos;
+        if !active {
             self.transitioning = false;
             self.retargeted = false;
+        }
+        (self.position, active)
+    }
+}
+
+fn compute_glide_duration(smoothness: i32, min_dur: f32, span_dur: f32) -> f32 {
+    let s = smoothness.clamp(10, 100) as f32 / 100.0;
+    min_dur + span_dur * s * s
+}
+
+fn step_glide_curve(
+    start_pos: Vec2,
+    target: Vec2,
+    elapsed_s: f32,
+    duration_s: f32,
+    retargeted: bool,
+) -> (Vec2, bool) {
+    let t = (elapsed_s / duration_s.max(0.001)).clamp(0.0, 1.0);
+    if t >= 1.0 {
+        return (target, false);
+    }
+    let ease = if retargeted {
+        let inv = 1.0 - t;
+        1.0 - inv * inv * inv
+    } else {
+        t * t * (3.0 - 2.0 * t)
+    };
+    (start_pos + (target - start_pos) * ease, true)
+}
+
+/// Snapshot metadata for smooth camera transitions when switching between main tee and dummy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DummyTransitionSnapshot {
+    pub valid_state: bool,
+    pub dummy_connected: bool,
+    pub client_state: i32,
+    pub dummy: usize,
+    pub is_demo: bool,
+}
+
+/// Bounded-time C1 smooth camera transition when toggling between main tee and dummy.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DummyTransitionState {
+    pub initialized: bool,
+    pub transitioning: bool,
+    pub position: Vec2,
+    start_pos: Vec2,
+    elapsed_s: f32,
+    duration_s: f32,
+    retargeted: bool,
+    previous: DummyTransitionSnapshot,
+}
+
+impl DummyTransitionState {
+    pub fn reset(&mut self) {
+        self.initialized = false;
+        self.transitioning = false;
+        self.position = Vec2::default();
+        self.start_pos = Vec2::default();
+        self.elapsed_s = 0.0;
+        self.duration_s = 0.0;
+        self.retargeted = false;
+        self.previous = DummyTransitionSnapshot::default();
+    }
+
+    pub fn update(
+        &mut self,
+        enabled: bool,
+        smoothness: i32,
+        input: DummyTransitionSnapshot,
+        current: Vec2,
+        target: Vec2,
+        dt: f32,
+    ) -> (Vec2, bool) {
+        if !enabled || !input.valid_state || !input.dummy_connected || input.is_demo || smoothness <= 0 {
+            self.reset();
             return (target, false);
         }
 
-        // Smoothstep / ease-out strictly converges weight to 1.0 within duration_s so fast tees never outrun the camera.
-        let ease = if self.retargeted {
-            let inv = 1.0 - t;
-            1.0 - inv * inv * inv
-        } else {
-            t * t * (3.0 - 2.0 * t)
-        };
-        self.position = self.start_pos + (target - self.start_pos) * ease;
+        let delta_t = dt.clamp(0.0, 0.25);
+        let hard_reset = !self.initialized
+            || !self.position.x.is_finite()
+            || !self.position.y.is_finite()
+            || self.previous.client_state != input.client_state
+            || !self.previous.dummy_connected
+            || self.previous.is_demo;
 
-        (self.position, true)
+        if hard_reset {
+            self.initialized = true;
+            self.transitioning = false;
+            self.position = target;
+            self.start_pos = target;
+            self.elapsed_s = 0.0;
+            self.duration_s = 0.0;
+            self.retargeted = false;
+            self.previous = input;
+            return (target, false);
+        }
+
+        if self.previous.dummy != input.dummy {
+            let was_transitioning = self.transitioning;
+            let start = if was_transitioning {
+                self.position
+            } else if current.x.is_finite() && current.y.is_finite() {
+                current
+            } else {
+                self.position
+            };
+            self.start_pos = start;
+            self.position = start;
+            self.elapsed_s = 0.0;
+            self.duration_s = compute_glide_duration(smoothness, 0.08, 0.34);
+            self.retargeted = was_transitioning;
+            self.transitioning = true;
+        }
+
+        self.previous = input;
+
+        if !self.transitioning {
+            self.position = target;
+            return (target, false);
+        }
+
+        if delta_t > 0.0 {
+            self.elapsed_s += delta_t;
+        }
+        let (next_pos, active) = step_glide_curve(
+            self.start_pos,
+            target,
+            self.elapsed_s,
+            self.duration_s,
+            self.retargeted,
+        );
+        self.position = next_pos;
+        if !active {
+            self.transitioning = false;
+            self.retargeted = false;
+        }
+        (self.position, active)
     }
 }
 
@@ -626,11 +752,10 @@ impl DeathTransitionState {
             } else {
                 self.position
             };
-            let s = smoothness.clamp(10, 100) as f32 / 100.0;
             self.start_pos = start;
             self.position = start;
             self.elapsed_s = 0.0;
-            self.duration_s = 0.12 + 0.58 * s * s;
+            self.duration_s = compute_glide_duration(smoothness, 0.12, 0.58);
             self.retargeted = was_transitioning;
             self.dead_hold = false;
             self.transitioning = true;
@@ -646,23 +771,19 @@ impl DeathTransitionState {
         if delta_t > 0.0 {
             self.elapsed_s += delta_t;
         }
-        let duration = self.duration_s.max(0.001);
-        let t = (self.elapsed_s / duration).clamp(0.0, 1.0);
-        if t >= 1.0 {
-            self.position = target;
+        let (next_pos, active) = step_glide_curve(
+            self.start_pos,
+            target,
+            self.elapsed_s,
+            self.duration_s,
+            self.retargeted,
+        );
+        self.position = next_pos;
+        if !active {
             self.transitioning = false;
             self.retargeted = false;
-            return (target, false);
         }
-
-        let ease = if self.retargeted {
-            let inv = 1.0 - t;
-            1.0 - inv * inv * inv
-        } else {
-            t * t * (3.0 - 2.0 * t)
-        };
-        self.position = self.start_pos + (target - self.start_pos) * ease;
-        (self.position, true)
+        (self.position, active)
     }
 }
 
@@ -856,5 +977,65 @@ mod tests {
         }
         assert!(!active);
         assert_eq!(pos, Vec2::new(100.0, 100.0));
+    }
+
+    #[test]
+    fn dummy_transition_glides_on_switch_and_retargets_mid_flight() {
+        let mut st = DummyTransitionState::default();
+        let main_snap = DummyTransitionSnapshot {
+            valid_state: true,
+            dummy_connected: true,
+            client_state: 1,
+            dummy: 0,
+            is_demo: false,
+        };
+        let (p0, a0) = st.update(
+            true,
+            65,
+            main_snap,
+            Vec2::default(),
+            Vec2::new(100.0, 200.0),
+            0.016,
+        );
+        assert!(!a0);
+        assert_eq!(p0, Vec2::new(100.0, 200.0));
+
+        // Switch to dummy located at (900, 200) -> smoothly glides from 100 toward 900.
+        let dummy_snap = DummyTransitionSnapshot {
+            dummy: 1,
+            ..main_snap
+        };
+        let (p1, a1) = st.update(
+            true,
+            65,
+            dummy_snap,
+            Vec2::new(100.0, 200.0),
+            Vec2::new(900.0, 200.0),
+            0.05,
+        );
+        assert!(a1);
+        assert!(p1.x > 100.0 && p1.x < 900.0);
+
+        // Mid-flight switch back to main -> preserves current position and finishes at 100.
+        let (p2, a2) = st.update(
+            true,
+            65,
+            main_snap,
+            p1,
+            Vec2::new(100.0, 200.0),
+            0.02,
+        );
+        assert!(a2);
+        assert!((p2.x - p1.x).abs() < 120.0);
+
+        let mut pos = p2;
+        let mut active = a2;
+        for _ in 0..40 {
+            let res = st.update(true, 65, main_snap, pos, Vec2::new(100.0, 200.0), 0.02);
+            pos = res.0;
+            active = res.1;
+        }
+        assert!(!active);
+        assert_eq!(pos, Vec2::new(100.0, 200.0));
     }
 }

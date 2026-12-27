@@ -1778,6 +1778,43 @@ Based on DDRace by the DDRace developers,";
                 self.ctx.gs.cursor_draw.reset();
             }
 
+            fn render_weapon_laser_preview(
+                &mut self,
+                ui: &mut UiCtx<'_>,
+                rect: &UiRect,
+                cfg: &renet_extented::ExtentedConfig,
+                is_shotgun: bool,
+            ) {
+                let c = self.ctx.config();
+                let (packed_out, packed_in, laser_type) = if is_shotgun {
+                    (
+                        c.cl_laser_sg_outline_color,
+                        c.cl_laser_sg_inner_color,
+                        renet_protocol::game::LASERTYPE_SHOTGUN,
+                    )
+                } else {
+                    (
+                        c.cl_laser_rifle_outline_color,
+                        c.cl_laser_rifle_inner_color,
+                        renet_protocol::game::LASERTYPE_RIFLE,
+                    )
+                };
+                let to_ui_hsla = |packed: u32| {
+                    let h = ColorHSLA::from_packed(packed, false);
+                    renet_ui::color::ColorHsla::new(h.x, h.y, h.z, h.a)
+                };
+                let prev = std::mem::replace(&mut self.ctx.gs.extented, cfg.clone());
+                self.menus.do_laser_preview(
+                    ui,
+                    self.ctx,
+                    rect,
+                    to_ui_hsla(packed_out),
+                    to_ui_hsla(packed_in),
+                    laser_type,
+                );
+                self.ctx.gs.extented = prev;
+            }
+
             fn translation_languages(&self) -> Vec<renet_extented::ChatLanguageOption> {
                 crate::localization::with_localization(|db| {
                     db.languages()

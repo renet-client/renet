@@ -120,9 +120,9 @@ In addition to `ddnet-resources`, Cargo builds static C/C++ dependencies directl
 - **Merge staging:** `crates/gameclient/build.rs`, `scripts/release.py`, and `scripts/androidBuild.py` merge `data/fonts/` on top of `build/ddnet-resources/data/fonts/` (keeping `index.json` and the default DDNet fonts) into `target/<profile>/data/fonts/`, release archives, and Android APK `asset_integrity_files/data/fonts/`.
 
 ### 3.3 Vulkan Backend Shaders & C++ Fragment (`crates/backend-vulkan/`)
-- **`crates/backend-vulkan/shaders/`** (16 GLSL shader files):
-  - `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`
-  - Compiled at build time into 38 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
+- **`crates/backend-vulkan/shaders/`** (17 GLSL shader files):
+  - `color_lut.frag`, `prim.vert`, `prim.frag`, `prim3d.vert`, `prim3d.frag`, `primex.vert`, `primex.frag`, `quad.vert`, `quad.frag`, `spritemulti.vert`, `spritemulti.frag`, `text.vert`, `text.frag`, `tile.vert`, `tile.frag`, `tile_border.vert`, `tile_border.frag`
+  - Compiled at build time into 39 `.spv` SPIR-V variants (`glslangValidator` / `glslang`, plus `spirv-opt` when present) and embedded into the crate via `$OUT_DIR/shaders_embed.rs`.
 - **`crates/backend-vulkan/cpp/`**:
   - `engine/client/backend/backend_base.h`, `engine/client/backend/backend_base.cpp`
   - `engine/client/backend/vulkan/backend_vulkan.h`, `engine/client/backend/vulkan/backend_vulkan.cpp`

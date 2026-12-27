@@ -8,6 +8,10 @@ use renet_protocol::system::MAX_CLIENTS;
 use renet_ui::color::{ColorHsla, hsl_to_rgb};
 
 use super::info_panel::unpack_hsla_color;
+use super::vector_fx::{
+    draw_vector_snowflake, draw_vector_star, emit_rotated_quad, emit_segment_quad, hash01,
+    mix_white as mix_to_white_alpha,
+};
 use crate::config::ExtentedConfig;
 
 pub const TEE_TAIL_COLOR_SOLID: i32 = 0;
@@ -20,6 +24,8 @@ pub const TEE_TAIL_STYLE_SPARKLE_PIXELS: i32 = 1;
 pub const TEE_TAIL_STYLE_NEON_GLOW: i32 = 2;
 pub const TEE_TAIL_STYLE_HELIX: i32 = 3;
 pub const TEE_TAIL_STYLE_PLASMA_ORBS: i32 = 4;
+pub const TEE_TAIL_STYLE_NEW_YEAR: i32 = 5;
+pub const TEE_TAIL_STYLE_CONSTELLATION: i32 = 6;
 
 const HISTORY_LEN: usize = 200;
 const SEGMENT_GAP_LIMIT: f32 = 120.0;
@@ -274,7 +280,7 @@ fn render_nodes_with_style(
     time_ticks: f32,
     nodes: &mut [TrailNode],
 ) {
-    match cfg.tee_tail_style.clamp(0, 4) {
+    match cfg.tee_tail_style.clamp(0, 6) {
         TEE_TAIL_STYLE_SPARKLE_PIXELS => {
             draw_sparkle_pixels_trail(gfx, cfg, client_id, time_ticks, nodes);
         }
@@ -286,6 +292,12 @@ fn render_nodes_with_style(
         }
         TEE_TAIL_STYLE_PLASMA_ORBS => {
             draw_plasma_orbs_trail(gfx, cfg, time_ticks, nodes);
+        }
+        TEE_TAIL_STYLE_NEW_YEAR => {
+            draw_new_year_trail(gfx, cfg, client_id, time_ticks, nodes);
+        }
+        TEE_TAIL_STYLE_CONSTELLATION => {
+            draw_constellation_trail(gfx, cfg, client_id, time_ticks, nodes);
         }
         _ => {
             compute_simple_ribbon_edges(nodes);
@@ -673,37 +685,210 @@ fn draw_plasma_orbs_trail(
     gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
 }
 
-fn emit_rotated_quad(gfx: &mut Graphics, center: Vec2, w: f32, h: f32, angle: f32) {
-    let hw = w * 0.5;
-    let hh = h * 0.5;
-    let (s, c) = angle.sin_cos();
-    let rot = |dx: f32, dy: f32| Vec2::new(center.x + dx * c - dy * s, center.y + dx * s + dy * c);
-    let p0 = rot(-hw, -hh);
-    let p1 = rot(hw, -hh);
-    let p2 = rot(-hw, hh);
-    let p3 = rot(hw, hh);
-    gfx.quads_draw_freeform(&[FreeformItem::new(
-        p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y,
-    )]);
+struct ConstellationStar {
+    node_idx: usize,
+    pos: Vec2,
+    col: ColorRgba,
+    age: f32,
+    radius: f32,
+    rot: f32,
+    alpha_mul: f32,
 }
 
-fn mix_to_white_alpha(col: ColorRgba, white_mix: f32, alpha_mul: f32) -> ColorRgba {
-    let m = white_mix.clamp(0.0, 1.0);
-    ColorRgba::new(
-        col.r + (1.0 - col.r) * m,
-        col.g + (1.0 - col.g) * m,
-        col.b + (1.0 - col.b) * m,
-        (col.a * alpha_mul).clamp(0.0, 1.0),
-    )
+fn draw_new_year_trail(
+    gfx: &mut Graphics,
+    cfg: &ExtentedConfig,
+    client_id: usize,
+    time_ticks: f32,
+    nodes: &mut [TrailNode],
+) {
+    gfx.texture_clear();
+    gfx.blend_additive();
+    draw_seamless_ribbon_layer(gfx, nodes, 0.36, 3.0, 0.9, 0.10, 0.60);
+
+    let density = cfg.tee_tail_sparkle_density.clamp(1, 8) as usize;
+    let size_mul = cfg.tee_tail_sparkle_size.clamp(50, 250) as f32 / 100.0;
+    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let spread = (cfg.tee_tail_width.clamp(0, 20) as f32).max(6.0) * 1.15 * spread_mul;
+    let len_f = nodes.len().max(2) as f32;
+    let flake_per_node = (density + 1) / 3;
+    let stride = if density <= 2 { 2usize } else { 1usize };
+
+    gfx.quads_begin();
+    let mut i = 1usize;
+    while i < nodes.len() - 1 {
+        if should_skip_segment(nodes, i - 1) {
+            i += stride;
+            continue;
+        }
+        let node = &nodes[i];
+        let life = (1.0 - i as f32 / len_f).clamp(0.0, 1.0);
+        let age = (time_ticks - node.tick as f32).max(0.0);
+        let taper = if cfg.tee_tail_taper != 0 { life } else { 1.0 };
+
+        for k in 0..flake_per_node {
+            let seed = (node.tick as u32)
+                .wrapping_mul(73_856_093)
+                ^ (client_id as u32).wrapping_mul(19_349_663)
+                ^ (k as u32).wrapping_mul(83_492_791);
+            let h0 = hash01(seed ^ 0xA1B2_C3D4);
+            let h1 = hash01(seed ^ 0x9E37_79B9);
+            let h2 = hash01(seed ^ 0x517C_C1B7);
+            let ang = h0 * TAU;
+            let rad = (0.15 + h1 * 0.78) * spread * (0.65 + age * 0.025);
+            let sway = (time_ticks * 0.12 * speed_mul + h2 * TAU).sin() * 2.5;
+            let center = Vec2::new(
+                node.pos.x + ang.cos() * rad + sway,
+                node.pos.y + ang.sin() * rad + age * (0.18 + 0.15 * h2),
+            );
+            let appear = (age / 3.0).clamp(0.0, 1.0);
+            let radius = (4.2 + h2 * 4.8) * size_mul * (0.35 + 0.65 * taper) * appear;
+            let rot = h1 * TAU + age * (h0 - 0.5) * 0.14 * (0.5 + speed_mul);
+            let twinkle = 0.72 + 0.28 * (time_ticks * 0.25 * speed_mul + h0 * 17.0).sin();
+            let stroke = (radius * 0.16).clamp(0.9, 2.0);
+            let glow = mix_to_white_alpha(node.col, 0.55, 0.28 * twinkle * appear);
+            let core = mix_to_white_alpha(node.col, 0.88, 0.88 * twinkle * appear);
+            draw_vector_snowflake(gfx, center, radius, rot, stroke, glow, core);
+        }
+        i += stride;
+    }
+    gfx.quads_end();
+    gfx.blend_normal();
+    gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
 }
 
-fn hash01(mut seed: u32) -> f32 {
-    seed ^= seed >> 16;
-    seed = seed.wrapping_mul(0x7FEB_352D);
-    seed ^= seed >> 15;
-    seed = seed.wrapping_mul(0x846C_A68B);
-    seed ^= seed >> 16;
-    (seed >> 8) as f32 / ((1u32 << 24) as f32)
+fn collect_constellation_stars(
+    cfg: &ExtentedConfig,
+    client_id: usize,
+    time_ticks: f32,
+    nodes: &[TrailNode],
+) -> Vec<ConstellationStar> {
+    let density = cfg.tee_tail_sparkle_density.clamp(1, 8);
+    let size_mul = cfg.tee_tail_sparkle_size.clamp(50, 250) as f32 / 100.0;
+    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let spread = (cfg.tee_tail_width.clamp(0, 20) as f32).max(6.0) * 1.4 * spread_mul;
+    let tick_stride = (5 - (density / 2).min(3)).max(2);
+    let len_f = nodes.len().max(2) as f32;
+
+    let mut stars: Vec<ConstellationStar> = Vec::with_capacity(nodes.len() / 2 + 1);
+    for (i, node) in nodes.iter().enumerate().skip(1).take(nodes.len().saturating_sub(2)) {
+        if should_skip_segment(nodes, i - 1) || node.tick.rem_euclid(tick_stride) != 0 {
+            continue;
+        }
+        let seed = (node.tick as u32)
+            .wrapping_mul(73_856_093)
+            ^ (client_id as u32).wrapping_mul(19_349_663);
+        let h0 = hash01(seed ^ 0xA1B2_C3D4);
+        let h1 = hash01(seed ^ 0x9E37_79B9);
+        let h2 = hash01(seed ^ 0x517C_C1B7);
+        let ang = h0 * TAU;
+        let offset = Vec2::new(ang.cos(), ang.sin()) * ((0.20 + h1 * 0.80) * spread);
+        let pos = node.pos + offset;
+        if let Some(prev) = stars.last()
+            && distance(prev.pos, pos) < 16.0
+        {
+            continue;
+        }
+
+        let life = (1.0 - i as f32 / len_f).clamp(0.0, 1.0);
+        let taper = if cfg.tee_tail_taper != 0 { life } else { 1.0 };
+        let age = (time_ticks - node.tick as f32).max(0.0);
+        let appear = (age / 4.5).clamp(0.0, 1.0);
+        let pop = if appear < 1.0 {
+            appear * (1.28 - 0.28 * appear)
+        } else {
+            1.0
+        };
+        let twinkle = if speed_mul > 0.0 {
+            0.72 + 0.28 * (time_ticks * 0.22 * speed_mul + h0 * TAU).sin()
+        } else {
+            0.85
+        };
+        let radius = (4.0 + h2 * 4.5) * size_mul * (0.4 + 0.6 * taper) * pop;
+        stars.push(ConstellationStar {
+            node_idx: i,
+            pos,
+            col: node.col,
+            age,
+            radius,
+            rot: h1 * TAU + age * 0.04 * speed_mul,
+            alpha_mul: appear * twinkle,
+        });
+    }
+    stars
+}
+
+fn has_segment_break(nodes: &[TrailNode], from_idx: usize, to_idx: usize) -> bool {
+    let lo = from_idx.min(to_idx);
+    let hi = from_idx.max(to_idx);
+    (lo..hi).any(|idx| should_skip_segment(nodes, idx))
+}
+
+fn draw_constellation_trail(
+    gfx: &mut Graphics,
+    cfg: &ExtentedConfig,
+    client_id: usize,
+    time_ticks: f32,
+    nodes: &mut [TrailNode],
+) {
+    let stars = collect_constellation_stars(cfg, client_id, time_ticks, nodes);
+    if stars.is_empty() {
+        return;
+    }
+    let spread_mul = cfg.tee_tail_sparkle_spread.clamp(20, 250) as f32 / 100.0;
+    let speed_mul = cfg.tee_tail_sparkle_speed.clamp(0, 300) as f32 / 100.0;
+    let max_link_dist = (125.0 * spread_mul).clamp(55.0, 260.0);
+    let line_w = (cfg.tee_tail_width.clamp(0, 20) as f32 * 0.14).clamp(1.0, 2.6);
+
+    gfx.texture_clear();
+    gfx.blend_additive();
+    gfx.quads_begin();
+
+    for i in 0..stars.len() {
+        let a = &stars[i];
+        for k in 1..=3usize {
+            let Some(b) = stars.get(i + k) else {
+                break;
+            };
+            let dist = distance(a.pos, b.pos);
+            if dist > max_link_dist || has_segment_break(nodes, a.node_idx, b.node_idx) {
+                continue;
+            }
+            let dist_fade = 1.0 - (dist / max_link_dist).powi(2);
+            let prog = (a.age.min(b.age) / 5.5).clamp(0.0, 1.0);
+            let draw_t = 1.0 - (1.0 - prog).powi(2);
+            let end_pos = mix(b.pos, a.pos, draw_t);
+            let shimmer = 0.68 + 0.32 * (time_ticks * 0.24 * speed_mul - i as f32 * 0.7).sin();
+            let alpha = dist_fade * shimmer * a.alpha_mul.min(b.alpha_mul);
+            let mid_col = ColorRgba::new(
+                (a.col.r + b.col.r) * 0.5,
+                (a.col.g + b.col.g) * 0.5,
+                (a.col.b + b.col.b) * 0.5,
+                (a.col.a + b.col.a) * 0.5,
+            );
+            let glow_col = mix_to_white_alpha(mid_col, 0.40, 0.22 * alpha);
+            let core_col = mix_to_white_alpha(mid_col, 0.80, 0.68 * alpha);
+            emit_segment_quad(gfx, b.pos, end_pos, line_w * 2.1, glow_col);
+            emit_segment_quad(gfx, b.pos, end_pos, line_w, core_col);
+        }
+    }
+
+    for s in &stars {
+        draw_vector_star(
+            gfx,
+            s.pos,
+            s.radius,
+            s.rot,
+            mix_to_white_alpha(s.col, 0.45, 0.30 * s.alpha_mul),
+            mix_to_white_alpha(s.col, 0.85, 0.92 * s.alpha_mul),
+        );
+    }
+
+    gfx.quads_end();
+    gfx.blend_normal();
+    gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
 }
 
 #[cfg(test)]
@@ -804,5 +989,35 @@ mod tests {
             assert!((0.0..=1.0).contains(&a));
         }
         assert_ne!(hash01(10), hash01(11));
+    }
+
+    #[test]
+    fn constellation_collects_spaced_stars_and_respects_breaks() {
+        let mut nodes = Vec::new();
+        for i in 0..20i32 {
+            let gap = if i >= 12 { 300.0 } else { 0.0 };
+            nodes.push(TrailNode {
+                pos: Vec2::new(i as f32 * 18.0 + gap, (i as f32 * 0.5).sin() * 8.0),
+                unmoved_pos: Vec2::new(i as f32 * 18.0 + gap, 0.0),
+                tick: 100 - i,
+                col: ColorRgba::new(0.4, 0.8, 1.0, 1.0),
+                width: 8.0,
+                base_width: 8.0,
+                taper_scale: 1.0,
+                top: Vec2::default(),
+                bot: Vec2::default(),
+                flip: false,
+            });
+        }
+        let cfg = ExtentedConfig {
+            tee_tail: 1,
+            tee_tail_style: TEE_TAIL_STYLE_CONSTELLATION,
+            tee_tail_sparkle_density: 6,
+            ..ExtentedConfig::default()
+        };
+        let stars = collect_constellation_stars(&cfg, 0, 101.0, &nodes);
+        assert!(stars.len() >= 3);
+        assert!(has_segment_break(&nodes, 0, 15));
+        assert!(!has_segment_break(&nodes, 1, 8));
     }
 }

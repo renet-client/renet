@@ -13,7 +13,8 @@ use crate::commands::{
     CMD_NOTIFY_BG_COLOR, CMD_NOTIFY_CENTER, CMD_NOTIFY_DURATION_MS, CMD_NOTIFY_FINISH,
     CMD_NOTIFY_FONT_SIZE, CMD_NOTIFY_FRIEND_DEATH, CMD_NOTIFY_FRIEND_JOIN,
     CMD_NOTIFY_FRIEND_LEAVE, CMD_NOTIFY_GAP,
-    CMD_NOTIFY_ICONS, CMD_NOTIFY_KILL, CMD_NOTIFY_LAST_ALIVE, CMD_NOTIFY_LAST_ALIVE_OTHERS,
+    CMD_NOTIFY_ICONS, CMD_NOTIFY_KILL, CMD_NOTIFY_LAST_ALIVE,
+    CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY, CMD_NOTIFY_LAST_ALIVE_OTHERS,
     CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY, CMD_NOTIFY_MAX_VISIBLE, CMD_NOTIFY_OFFSET_Y,
     CMD_NOTIFY_PAUSE_DELAY_MS, CMD_NOTIFY_PAUSE_MOVE, CMD_NOTIFY_PAUSE_PUSHED,
     CMD_NOTIFY_PROGRESS, CMD_NOTIFY_PROGRESS_POS, CMD_NOTIFY_ROUNDING, CMD_NOTIFY_TEXT_ALPHA,
@@ -37,6 +38,7 @@ pub(super) struct NotificationCenterUiState {
     pub last_alive_id: UiId,
     pub last_alive_others_id: UiId,
     pub last_alive_team_only_id: UiId,
+    pub last_alive_ignore_dummy_id: UiId,
     pub icons_id: UiId,
     pub anim_drop_down: ExtDropDownState,
     pub accent_id: UiId,
@@ -72,6 +74,7 @@ impl Default for NotificationCenterUiState {
             last_alive_id: UiId::new_unique(),
             last_alive_others_id: UiId::new_unique(),
             last_alive_team_only_id: UiId::new_unique(),
+            last_alive_ignore_dummy_id: UiId::new_unique(),
             icons_id: UiId::new_unique(),
             anim_drop_down: ExtDropDownState::default(),
             accent_id: UiId::new_unique(),
@@ -120,7 +123,7 @@ fn render_events_box(
     let rows = if !enabled {
         1
     } else {
-        9 + usize::from(cfg.notify_pause_move != 0) + 2 * usize::from(cfg.notify_last_alive != 0)
+        9 + usize::from(cfg.notify_pause_move != 0) + 3 * usize::from(cfg.notify_last_alive != 0)
     };
     let help = host.localize("Shows animated top-right notifications while connected to a server. Finish and death notifications replace the corresponding default Info Messages in Appearance settings while enabled.");
     let (mut area, clipped) = begin_section_box(
@@ -274,6 +277,18 @@ fn render_events_box(
             &team_row,
             ROW_HEIGHT,
             &CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY,
+        );
+
+        let ignore_dummy_row = next_row(&mut area);
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.last_alive_ignore_dummy_id,
+            &host.localize("Ignore dummy"),
+            &mut cfg.notify_last_alive_ignore_dummy,
+            &ignore_dummy_row,
+            ROW_HEIGHT,
+            &CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY,
         );
     }
 

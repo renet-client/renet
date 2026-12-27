@@ -179,6 +179,18 @@ impl<W: Window> GlBackend<W> {
         &mut self.processor
     }
 
+    pub fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        self.processor.set_motion_blur(enabled, strength);
+    }
+
+    pub fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        self.processor.set_color_lut(enabled, version, lut_rgba);
+    }
+
+    pub fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        self.processor.set_shockwaves(aspect, waves);
+    }
+
     /// The config values, with `gfx_driver_is_blocked` as init left it.
     pub fn config(&self) -> &GlConfig {
         &self.config
@@ -201,7 +213,10 @@ impl<W: Window> GlBackend<W> {
             return;
         }
         match cmd {
-            Command::Swap => self.window.swap(),
+            Command::Swap => {
+                self.processor.before_swap();
+                self.window.swap();
+            }
             Command::VSync { vsync, ret_ok } => {
                 *ret_ok.lock().unwrap_or_else(|e| e.into_inner()) =
                     self.window.set_swap_interval(*vsync);
@@ -396,6 +411,12 @@ impl<W: Window> Backend for GlBackend<W> {
     }
     fn notify_window(&mut self) {
         self.window.notify_window();
+    }
+    fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        GlBackend::set_motion_blur(self, enabled, strength);
+    }
+    fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        GlBackend::set_color_lut(self, enabled, version, lut_rgba);
     }
     fn is_screen_keyboard_shown(&mut self) -> bool {
         self.window.is_screen_keyboard_shown()

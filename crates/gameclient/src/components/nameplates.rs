@@ -74,6 +74,11 @@ struct NamePlateData {
     ping_position: i32,
     ping_style: i32,
     ping_hide_ms: bool,
+    name_gradient_splits: Vec<renet_text::TextColorSplit>,
+    clan_gradient_splits: Vec<renet_text::TextColorSplit>,
+    gradient_phase: f32,
+    gradient_animate_speed: i32,
+    gradient_sig: (i32, i32, [u32; 4], [u8; 8]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +132,10 @@ struct Part {
     // ping indicator state
     ping_style: i32,
     ping: i32,
+    // gradient state
+    has_gradient: bool,
+    gradient_phase: f32,
+    gradient_sig: (i32, i32, [u32; 4], [u8; 8]),
 }
 
 fn hsl(col: u32) -> ColorRgba {
@@ -154,6 +163,9 @@ impl Part {
             sprite_flags: 0,
             ping_style: renet_extented::NAMEPLATE_PING_STYLE_CIRCLE,
             ping: 0,
+            has_gradient: false,
+            gradient_phase: -1.0,
+            gradient_sig: (0, 0, [0; 4], [0; 8]),
         };
         match kind {
             PartKind::NewLine => p.new_line = true,
@@ -238,8 +250,9 @@ impl Part {
                 if !self.visible {
                     return false;
                 }
-                self.color = d.color;
-                self.font_size != d.font_size || self.text != d.name
+                let grad_dirty =
+                    self.check_gradient_dirty(d.color, d, !d.name_gradient_splits.is_empty());
+                self.font_size != d.font_size || self.text != d.name || grad_dirty
             }
             PartKind::FinishFlag => {
                 self.visible = d.show_finish_flag;
@@ -255,8 +268,9 @@ impl Part {
                 if !self.visible && !d.clan.is_empty() {
                     return false;
                 }
-                self.color = d.color;
-                self.font_size != d.font_size_clan || self.text != d.clan
+                let grad_dirty =
+                    self.check_gradient_dirty(d.color, d, !d.clan_gradient_splits.is_empty());
+                self.font_size != d.font_size_clan || self.text != d.clan || grad_dirty
             }
             PartKind::HookStrongWeakId => {
                 self.visible = d.show_hook_strong_weak_id;
@@ -322,6 +336,10 @@ impl Part {
                 self.font_size = d.font_size;
                 self.text = d.name.clone();
                 cursor.font_size = self.font_size;
+                cursor.color_splits = d.name_gradient_splits.clone();
+                self.has_gradient = !d.name_gradient_splits.is_empty();
+                self.gradient_phase = if self.has_gradient { d.gradient_phase } else { -1.0 };
+                self.gradient_sig = d.gradient_sig;
                 text.create_or_append_text_container(
                     gfx,
                     &mut self.container,
@@ -347,6 +365,10 @@ impl Part {
                 self.font_size = d.font_size_clan;
                 self.text = d.clan.clone();
                 cursor.font_size = self.font_size;
+                cursor.color_splits = d.clan_gradient_splits.clone();
+                self.has_gradient = !d.clan_gradient_splits.is_empty();
+                self.gradient_phase = if self.has_gradient { d.gradient_phase } else { -1.0 };
+                self.gradient_sig = d.gradient_sig;
                 text.create_or_append_text_container(
                     gfx,
                     &mut self.container,
@@ -401,6 +423,7 @@ impl Part {
                 self.update_text(text, gfx, d);
                 gfx.map_screen(screen);
             } else {
+                text.delete_text_container(gfx, &mut self.container);
                 self.update_text(text, gfx, d);
             }
 
@@ -530,6 +553,27 @@ impl Part {
             }
             _ => {}
         }
+    }
+
+    fn check_gradient_dirty(
+        &mut self,
+        base_color: ColorRgba,
+        d: &NamePlateData,
+        want_grad: bool,
+    ) -> bool {
+        self.color = if want_grad {
+            ColorRgba::new(1.0, 1.0, 1.0, base_color.a)
+        } else {
+            base_color
+        };
+        self.has_gradient != want_grad
+            || (want_grad
+                && (self.gradient_sig != d.gradient_sig
+                    || renet_extented::phase_changed_enough(
+                        self.gradient_phase,
+                        d.gradient_phase,
+                        d.gradient_animate_speed,
+                    )))
     }
 
     /// `Reset`.
@@ -914,6 +958,17 @@ impl NamePlates {
         } else {
             client_data.clan.clone()
         };
+        let (skin_body, skin_feet) = crate::gameclient::client_skin_gradient_colors(ctx.gs, cid as usize);
+        let grad_sig = crate::gameclient::gradient_sig(&ctx.gs.extented, skin_body, skin_feet);
+        let name_grad =
+            crate::gameclient::gradient_splits_for_client(ctx, cid, &display_name, false);
+        let clan_grad =
+            crate::gameclient::gradient_splits_for_client(ctx, cid, &display_clan, true);
+        let grad_phase = name_grad
+            .as_ref()
+            .or(clan_grad.as_ref())
+            .map(|(_, p)| *p)
+            .unwrap_or(-1.0);
         let mut d = NamePlateData {
             in_game: true,
             color: ColorRgba::new(1.0, 1.0, 1.0, 1.0),
@@ -954,6 +1009,11 @@ impl NamePlates {
             ping_position: ctx.gs.extented.nameplate_ping_position,
             ping_style: ctx.gs.extented.nameplate_ping_style,
             ping_hide_ms: ctx.gs.extented.nameplate_ping_hide_ms != 0,
+            name_gradient_splits: name_grad.map(|(s, _)| s).unwrap_or_default(),
+            clan_gradient_splits: clan_grad.map(|(s, _)| s).unwrap_or_default(),
+            gradient_phase: grad_phase,
+            gradient_animate_speed: ctx.gs.extented.nameplate_gradient_animate_speed,
+            gradient_sig: grad_sig,
         };
 
         let chat_alpha = alpha * if other_team { cfg.cl_show_others_alpha as f32 / 100.0 } else { 1.0 };
@@ -1419,6 +1479,11 @@ pub fn render_name_plate_preview(
         ping_position: ctx.gs.extented.nameplate_ping_position,
         ping_style: ctx.gs.extented.nameplate_ping_style,
         ping_hide_ms: ctx.gs.extented.nameplate_ping_hide_ms != 0,
+        name_gradient_splits: Vec::new(),
+        clan_gradient_splits: Vec::new(),
+        gradient_phase: -1.0,
+        gradient_animate_speed: ctx.gs.extented.nameplate_gradient_animate_speed,
+        gradient_sig: (0, 0, [0; 4], [0; 8]),
     };
     if dummy == cfg.cl_dummy {
         d.hook_strong_weak_state = HookStrongWeakState::Neutral;
@@ -1460,6 +1525,38 @@ pub fn render_name_plate_preview(
         );
     }
     tee_render_info.size = 64.0;
+
+    let ext = &ctx.gs.extented;
+    if ext.nameplate_gradient_target != renet_extented::GRADIENT_TARGET_OTHERS {
+        let phase = renet_extented::animate_phase(
+            ctx.client.global_time() as f64,
+            ext.nameplate_gradient_animate_speed,
+        );
+        d.gradient_phase = phase;
+        d.gradient_sig = crate::gameclient::gradient_sig(
+            ext,
+            tee_render_info.color_body,
+            tee_render_info.color_feet,
+        );
+        if ext.nameplate_gradient != 0 && !d.name.is_empty() {
+            d.name_gradient_splits = renet_extented::build_animated_text_splits(
+                &d.name,
+                tee_render_info.color_body,
+                tee_render_info.color_feet,
+                ext,
+                phase,
+            );
+        }
+        if ext.nameplate_gradient_clan != 0 && !d.clan.is_empty() {
+            d.clan_gradient_splits = renet_extented::build_animated_text_splits(
+                &d.clan,
+                tee_render_info.color_body,
+                tee_render_info.color_feet,
+                ext,
+                phase,
+            );
+        }
+    }
 
     let mut name_plate = NamePlate::default();
     name_plate.update(ctx.gs, ui.text, ui.gfx, Vec2::new(0.0, 0.0), &d);

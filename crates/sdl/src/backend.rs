@@ -1106,6 +1106,27 @@ impl Backend for SdlBackend {
         let w = WINDOW.load(Ordering::Relaxed);
         crate::desktop_notify::send(w, title, message);
     }
+    fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_motion_blur(enabled, strength),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_motion_blur(enabled, strength),
+            None => {}
+        }
+    }
+    fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_color_lut(enabled, version, lut_rgba),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_color_lut(enabled, version, lut_rgba),
+            None => {}
+        }
+    }
+    fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        match &mut self.active {
+            Some(ActiveBackend::Gl(b)) => b.set_shockwaves(aspect, waves),
+            Some(ActiveBackend::Vulkan { vk, .. }) => vk.set_shockwaves(aspect, waves),
+            None => {}
+        }
+    }
     fn is_screen_keyboard_shown(&mut self) -> bool {
         let w = WINDOW.load(Ordering::Relaxed);
         // SAFETY: `w` is null or a live SDL_Window created on this thread.

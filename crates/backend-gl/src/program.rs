@@ -37,20 +37,31 @@ impl<'a> Shader<'a> {
         file: &str,
         ty: u32,
     ) -> Self {
-        let mut shader = Shader { gl, id: None };
         let Some(mut reader) = storage.open_read(file, STORAGE_TYPE_ALL) else {
-            return shader;
+            return Shader { gl, id: None };
         };
         let mut data = Vec::new();
         if reader.read_to_end(&mut data).is_err() {
-            return shader;
+            return Shader { gl, id: None };
         }
+        Self::from_bytes(gl, compiler, file, &data, ty)
+    }
+
+    /// Preprocesses in-memory GLSL bytes and compiles the shader.
+    pub(crate) fn from_bytes(
+        gl: &'a Gl,
+        compiler: &GlslCompiler,
+        file: &str,
+        data: &[u8],
+        ty: u32,
+    ) -> Self {
+        let mut shader = Shader { gl, id: None };
         let shader_type = if ty == glow::FRAGMENT_SHADER {
             ShaderType::Fragment
         } else {
             ShaderType::Vertex
         };
-        let Some(lines) = compiler.shader_lines(&data, shader_type) else {
+        let Some(lines) = compiler.shader_lines(data, shader_type) else {
             return shader;
         };
         let source = lines.concat();
@@ -353,12 +364,23 @@ pub(crate) struct TileProgram {
     pub(crate) loc_scale: Location,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct ColorLutProgram {
+    pub(crate) tw: TwProgram,
+    pub(crate) loc_lut_sampler: Location,
+    pub(crate) loc_lut_enabled: Location,
+    pub(crate) loc_wave_count: Location,
+    pub(crate) loc_wave_aspect: Location,
+    pub(crate) loc_waves: [Location; 4],
+}
+
 /// The programs of `CCommandProcessorFragment_OpenGL3_3` (and the ones it
 /// inherits from `CCommandProcessorFragment_OpenGL2`).
 #[derive(Debug, Default)]
 pub(crate) struct Programs {
     pub(crate) primitive: TwProgram,
     pub(crate) primitive_textured: TwProgram,
+    pub(crate) color_lut: ColorLutProgram,
     pub(crate) tile: TileProgram,
     pub(crate) tile_textured: TileProgram,
     pub(crate) primitive_3d: TwProgram,
@@ -383,6 +405,7 @@ impl Programs {
         for program in [
             &mut self.primitive.program,
             &mut self.primitive_textured.program,
+            &mut self.color_lut.tw.program,
             &mut self.border_tile.tw.program,
             &mut self.border_tile_textured.tw.program,
             &mut self.quad.tw.program,

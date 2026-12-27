@@ -1895,7 +1895,7 @@ impl Menus {
     }
 
     /// `DoLaserPreview`.
-    fn do_laser_preview(
+    pub(crate) fn do_laser_preview(
         &mut self,
         ui: &mut UiCtx<'_>,
         ctx: &mut Ctx<'_>,

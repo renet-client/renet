@@ -316,6 +316,9 @@ struct PlayerElement {
     ready_mark: CachedText,
     clan: CachedText,
     ping: CachedText,
+    last_name_gradient_phase: f32,
+    last_clan_gradient_phase: f32,
+    last_gradient_sig: (i32, i32, [u32; 4], [u8; 8]),
 }
 
 /// `CScoreboard`.
@@ -445,6 +448,8 @@ impl Scoreboard {
             p.ready_mark.reset(&mut gfx, &mut text);
             p.clan.reset(&mut gfx, &mut text);
             p.ping.reset(&mut gfx, &mut text);
+            p.last_name_gradient_phase = -1.0;
+            p.last_clan_gradient_phase = -1.0;
         }
         self.title_score.reset(&mut gfx, &mut text);
         self.title_score_millis.reset(&mut gfx, &mut text);
@@ -1479,19 +1484,23 @@ impl Scoreboard {
                     crate::gameclient::mask_identity_str(ctx, &client_data.name);
 
                 let player = &mut self.players[cid];
+                let prev_sig = player.last_gradient_sig;
 
                 // name
                 {
-                    let name = if cfg_show_ids {
-                        let mut s = format_client_id(
+                    let id_prefix = if cfg_show_ids {
+                        format_client_id(
                             ctx.gs.snap.highest_client_id,
                             info.client_id,
                             ClientIdFormat::IndentAuto,
-                        );
-                        s.push_str(&masked_client_name);
-                        s
+                        )
                     } else {
-                        masked_client_name
+                        String::new()
+                    };
+                    let name = if cfg_show_ids {
+                        format!("{id_prefix}{masked_client_name}")
+                    } else {
+                        masked_client_name.clone()
                     };
                     let show_muted =
                         ctx.gs.extented.scoreboard_show_muted != 0 && client_data.chat_ignore;
@@ -1511,17 +1520,59 @@ impl Scoreboard {
                     } else {
                         (0.0, name_length)
                     };
-                    player.name.update(
+                    let (skin_body, skin_feet) =
+                        crate::gameclient::client_skin_gradient_colors(ctx.gs, cid);
+                    let grad_sig = crate::gameclient::gradient_sig(
+                        &ctx.gs.extented,
+                        skin_body,
+                        skin_feet,
+                    );
+                    let name_grad = crate::gameclient::gradient_splits_for_client(
+                        ctx,
+                        info.client_id,
+                        &masked_client_name,
+                        false,
+                    );
+                    let (name_splits, name_force) = if let Some((mut splits, phase)) = name_grad {
+                        if !id_prefix.is_empty() {
+                            let shift = id_prefix.len() as i32;
+                            for sp in &mut splits {
+                                sp.char_index += shift;
+                            }
+                            splits.insert(
+                                0,
+                                renet_text::TextColorSplit::new(0, shift, text_color),
+                            );
+                        }
+                        let force = prev_sig != grad_sig
+                            || renet_extented::phase_changed_enough(
+                                player.last_name_gradient_phase,
+                                phase,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            );
+                        player.last_name_gradient_phase = phase;
+                        (splits, force)
+                    } else {
+                        player.last_name_gradient_phase = -1.0;
+                        (Vec::new(), false)
+                    };
+                    player.name.update_with_splits(
                         ui.gfx,
                         ui.text,
                         &name,
                         font_size,
                         eff_name_len,
                         TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END,
+                        &name_splits,
+                        name_force,
                     );
 
-                    let mut name_color = text_color;
-                    if client_data.auth_level != 0 {
+                    let mut name_color = if !name_splits.is_empty() {
+                        ColorRgba::new(1.0, 1.0, 1.0, text_color.a)
+                    } else {
+                        text_color
+                    };
+                    if name_splits.is_empty() && client_data.auth_level != 0 {
                         name_color = hsl(cfg_authed_color);
                     }
                     player
@@ -1576,13 +1627,43 @@ impl Scoreboard {
                     if local >= 0 && client_data.clan == ctx.gs.clients[local as usize].clan {
                         clan_color = hsl(cfg_same_clan_color);
                     }
-                    player.clan.update(
+                    let (skin_body, skin_feet) =
+                        crate::gameclient::client_skin_gradient_colors(ctx.gs, cid);
+                    let grad_sig = crate::gameclient::gradient_sig(
+                        &ctx.gs.extented,
+                        skin_body,
+                        skin_feet,
+                    );
+                    let clan_grad = crate::gameclient::gradient_splits_for_client(
+                        ctx,
+                        info.client_id,
+                        &client_data.clan,
+                        true,
+                    );
+                    let (clan_splits, clan_force) = if let Some((splits, phase)) = clan_grad {
+                        let force = prev_sig != grad_sig
+                            || renet_extented::phase_changed_enough(
+                                player.last_clan_gradient_phase,
+                                phase,
+                                ctx.gs.extented.nameplate_gradient_animate_speed,
+                            );
+                        player.last_clan_gradient_phase = phase;
+                        clan_color = ColorRgba::new(1.0, 1.0, 1.0, text_color.a);
+                        (splits, force)
+                    } else {
+                        player.last_clan_gradient_phase = -1.0;
+                        (Vec::new(), false)
+                    };
+                    player.last_gradient_sig = grad_sig;
+                    player.clan.update_with_splits(
                         ui.gfx,
                         ui.text,
                         &client_data.clan,
                         font_size,
                         clan_length,
                         TEXTFLAG_RENDER | TEXTFLAG_ELLIPSIS_AT_END,
+                        &clan_splits,
+                        clan_force,
                     );
                     player.clan.render(
                         ui.gfx,

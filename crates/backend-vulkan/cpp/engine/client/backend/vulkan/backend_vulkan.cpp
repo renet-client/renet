@@ -23,9 +23,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
@@ -43,6 +46,70 @@
 // the frame loop and issues queue submit/present) is only ever attempted on the
 // main render thread. See AllocateVulkanMemory().
 static thread_local bool s_ThreadIsRenderWorker = false;
+
+static std::atomic<bool> g_RenetMotionBlurEnabled{false};
+static std::atomic<int> g_RenetMotionBlurStrength{10};
+
+static constexpr uint32_t COLOR_LUT_TEX_WIDTH = 1024;
+static constexpr uint32_t COLOR_LUT_TEX_HEIGHT = 32;
+static constexpr size_t COLOR_LUT_BYTE_LEN = COLOR_LUT_TEX_WIDTH * COLOR_LUT_TEX_HEIGHT * 4;
+
+static std::mutex g_RenetColorLutMutex;
+static bool g_RenetColorLutEnabled = false;
+static uint64_t g_RenetColorLutVersion = 0;
+static std::array<uint8_t, COLOR_LUT_BYTE_LEN> g_RenetColorLutBytes{};
+
+static constexpr size_t MAX_SHOCKWAVES = 4;
+struct SColorGradeFragPush
+{
+	float gParams[4];
+	float gWaves[MAX_SHOCKWAVES][4];
+};
+static_assert(sizeof(SColorGradeFragPush) == 80, "SColorGradeFragPush must stay 80 bytes");
+static std::mutex g_RenetShockwavesMutex;
+static float g_RenetShockwaveAspect = 1.7777778f;
+static uint32_t g_RenetShockwaveCount = 0;
+static std::array<std::array<float, 4>, MAX_SHOCKWAVES> g_RenetShockwaves{};
+
+static bool RenetColorLutActive()
+{
+	std::lock_guard<std::mutex> Lock(g_RenetColorLutMutex);
+	return g_RenetColorLutEnabled && g_RenetColorLutVersion != 0;
+}
+
+static bool RenetShockwavesActive()
+{
+	std::lock_guard<std::mutex> Lock(g_RenetShockwavesMutex);
+	return g_RenetShockwaveCount > 0;
+}
+
+static bool RenetPostProcessActive()
+{
+	return RenetColorLutActive() || RenetShockwavesActive();
+}
+
+static bool RenetMotionBlurActive()
+{
+	return g_RenetMotionBlurEnabled.load(std::memory_order_relaxed) && g_RenetMotionBlurStrength.load(std::memory_order_relaxed) > 0;
+}
+
+static float RenetMotionBlurAdvanceFrameTime(int64_t &LastTime)
+{
+	const int64_t Now = time_get();
+	float FrameTime = 1.0f / 60.0f;
+	if(LastTime != 0)
+		FrameTime = (Now - LastTime) / (float)time_freq();
+	LastTime = Now;
+	return std::clamp(FrameTime, 0.001f, 0.1f);
+}
+
+static float RenetMotionBlurPersistence(float RefAlpha60, float FrameTime)
+{
+	RefAlpha60 = std::clamp(RefAlpha60, 0.0f, 0.999f);
+	if(RefAlpha60 <= 0.0f)
+		return 0.0f;
+	return std::pow(RefAlpha60, FrameTime * 60.0f);
+}
 
 #ifndef VK_API_VERSION_MAJOR
 #define VK_API_VERSION_MAJOR VK_VERSION_MAJOR
@@ -132,6 +199,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		std::vector<SDeviceDescriptorPool> m_vPools;
 		VkDeviceSize m_DefaultAllocSize = 0;
+		size_t m_DescriptorsPerSet = 1;
 		bool m_IsUniformPool = false;
 	};
 
@@ -860,6 +928,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkImageView m_ImgView = VK_NULL_HANDLE;
 	};
 
+	struct SFrameBlendImage
+	{
+		VkImage m_Image = VK_NULL_HANDLE;
+		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_ImgMem;
+		VkImageView m_ImgView = VK_NULL_HANDLE;
+		SDeviceDescriptorSet m_DescriptorSet;
+		bool m_Valid = false;
+	};
+
 	/************************
 	 * MEMBER VARIABLES
 	 ************************/
@@ -1039,12 +1116,35 @@ private:
 
 	SDeviceDescriptorPools m_StandardTextureDescrPool;
 	SDeviceDescriptorPools m_TextTextureDescrPool;
+	SDeviceDescriptorPools m_ColorGradeDescrPool;
 
 	std::vector<SDeviceDescriptorPools> m_vUniformBufferDescrPools;
 
 	VkSwapchainKHR m_VKSwapChain = VK_NULL_HANDLE;
 	std::vector<VkImage> m_vSwapChainImages;
 	uint32_t m_SwapChainImageCount = 0;
+
+	std::vector<SFrameBlendImage> m_vFrameBlendImages;
+	std::vector<VkCommandBuffer> m_vFrameBlendCommandBuffers;
+	bool m_FrameBlendEnabledLastFrame = false;
+	int64_t m_FrameBlendLastTime = 0;
+
+	struct SColorGradeFrame
+	{
+		VkImage m_SrcImage = VK_NULL_HANDLE;
+		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_SrcImgMem{};
+		VkImageView m_SrcImgView = VK_NULL_HANDLE;
+		VkImage m_LutImage = VK_NULL_HANDLE;
+		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_LutImgMem{};
+		VkImageView m_LutImgView = VK_NULL_HANDLE;
+		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
+		SDeviceDescriptorSet m_DescriptorSet{};
+		uint64_t m_LutVersion = 0;
+	};
+	VkRenderPass m_ColorGradeRenderPass = VK_NULL_HANDLE;
+	VkPipelineLayout m_ColorGradePipeLayout = VK_NULL_HANDLE;
+	VkPipeline m_ColorGradePipeline = VK_NULL_HANDLE;
+	std::vector<SColorGradeFrame> m_vColorGradeFrames;
 
 	std::vector<SStreamMemory<SFrameBuffers>> m_vStreamedVertexBuffers;
 	std::vector<SStreamMemory<SFrameUniformBuffers>> m_vStreamedUniformBuffers;
@@ -2281,6 +2381,9 @@ protected:
 		FinishRenderThreads();
 		m_LastCommandsInPipeThreadIndex = 0;
 
+		if(RenetColorLutActive() && !SyncColorLutForCurrentFrame())
+			return false;
+
 		UploadNonFlushedBuffers<true>();
 
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
@@ -2318,7 +2421,22 @@ protected:
 			}
 		}
 
+		const bool FrameBlendEnabled = RenetMotionBlurActive();
+		if(FrameBlendEnabled != m_FrameBlendEnabledLastFrame)
+		{
+			ResetFrameBlendHistory();
+			m_FrameBlendEnabledLastFrame = FrameBlendEnabled;
+		}
+		if(FrameBlendEnabled && !RenderFrameBlend(CommandBuffer))
+			return false;
+
 		vkCmdEndRenderPass(CommandBuffer);
+
+		if(FrameBlendEnabled)
+			CopyFrameToFrameBlendHistory(CommandBuffer);
+
+		if(RenetPostProcessActive() && !RenderColorLut(CommandBuffer))
+			return false;
 
 		if(vkEndCommandBuffer(CommandBuffer) != VK_SUCCESS)
 		{
@@ -2474,6 +2592,15 @@ protected:
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Command buffer cannot be filled anymore.");
 			return false;
+		}
+
+		if(RenetMotionBlurActive() &&
+			m_LastPresentedSwapChainImageIndex < m_vFrameBlendImages.size() &&
+			m_LastPresentedSwapChainImageIndex != m_CurImageIndex)
+		{
+			auto &HistoryImage = m_vFrameBlendImages[m_LastPresentedSwapChainImageIndex];
+			if(HistoryImage.m_Valid)
+				FrameBlendImageBarrier(CommandBuffer, HistoryImage.m_Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		}
 
 		VkRenderPassBeginInfo RenderPassInfo{};
@@ -4908,8 +5035,9 @@ public:
 
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_StandardTexturedDescriptorSetLayout};
 
-		std::array<VkPushConstantRange, 1> aPushConstants{};
+		std::array<VkPushConstantRange, 2> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGPos), sizeof(SColorGradeFragPush)};
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode, IsLinePrim);
 	}
@@ -4941,8 +5069,9 @@ public:
 
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts = {m_Standard3DTexturedDescriptorSetLayout};
 
-		std::array<VkPushConstantRange, 1> aPushConstants{};
+		std::array<VkPushConstantRange, 2> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGPos), sizeof(SColorGradeFragPush)};
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * 2 + sizeof(uint8_t) * 4 + sizeof(float) * 3, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
@@ -5437,6 +5566,16 @@ public:
 					return false;
 				}
 			}
+
+			m_vFrameBlendCommandBuffers.resize(m_SwapChainImageCount);
+			AllocInfo.commandPool = m_vCommandPools[0];
+			AllocInfo.commandBufferCount = (uint32_t)m_vFrameBlendCommandBuffers.size();
+			AllocInfo.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
+			if(vkAllocateCommandBuffers(m_VKDevice, &AllocInfo, m_vFrameBlendCommandBuffers.data()) != VK_SUCCESS)
+			{
+				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Allocating frame blend command buffers failed.");
+				return false;
+			}
 		}
 
 		return true;
@@ -5452,6 +5591,7 @@ public:
 				vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[Count], static_cast<uint32_t>(ThreadDrawCommandBuffers.size()), ThreadDrawCommandBuffers.data());
 				++Count;
 			}
+			vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[0], static_cast<uint32_t>(m_vFrameBlendCommandBuffers.size()), m_vFrameBlendCommandBuffers.data());
 		}
 
 		vkFreeCommandBuffers(m_VKDevice, m_vCommandPools[0], static_cast<uint32_t>(m_vMemoryCommandBuffers.size()), m_vMemoryCommandBuffers.data());
@@ -5460,6 +5600,7 @@ public:
 		m_vvThreadDrawCommandBuffers.clear();
 		m_vvUsedThreadDrawCommandBuffer.clear();
 		m_vHelperThreadDrawCommandBuffers.clear();
+		m_vFrameBlendCommandBuffers.clear();
 
 		m_vMainDrawCommandBuffers.clear();
 		m_vMemoryCommandBuffers.clear();
@@ -5553,6 +5694,9 @@ public:
 		m_QuadGroupedPipeline.Destroy(m_VKDevice);
 
 		DestroyFramebuffers();
+
+		DestroyColorGradeResources();
+		DestroyFrameBlendImages();
 
 		DestroyRenderPass();
 
@@ -5693,6 +5837,14 @@ public:
 
 		if(!m_SwapchainCreated)
 			Ret = InitVulkanSwapChain(OldSwapChain);
+
+		if(Ret == 0 && OldSwapChainImageCount == m_SwapChainImageCount)
+		{
+			if(!CreateFrameBlendImages())
+				Ret = -1;
+			if(Ret == 0 && !CreateColorGradeResources())
+				Ret = -1;
+		}
 
 		if(OldSwapChainImageCount != m_SwapChainImageCount)
 		{
@@ -5837,7 +5989,7 @@ public:
 			PoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		else
 			PoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		PoolSize.descriptorCount = AllocPoolSize;
+		PoolSize.descriptorCount = AllocPoolSize * std::max<size_t>(1, DescriptorPools.m_DescriptorsPerSet);
 
 		VkDescriptorPoolCreateInfo PoolInfo{};
 		PoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -5861,19 +6013,26 @@ public:
 	{
 		m_StandardTextureDescrPool.m_IsUniformPool = false;
 		m_StandardTextureDescrPool.m_DefaultAllocSize = 1024;
+		m_StandardTextureDescrPool.m_DescriptorsPerSet = 1;
 		m_TextTextureDescrPool.m_IsUniformPool = false;
-		m_TextTextureDescrPool.m_DefaultAllocSize = 8;
+		m_TextTextureDescrPool.m_DefaultAllocSize = 16;
+		m_TextTextureDescrPool.m_DescriptorsPerSet = 2;
+		m_ColorGradeDescrPool.m_IsUniformPool = false;
+		m_ColorGradeDescrPool.m_DefaultAllocSize = 8;
+		m_ColorGradeDescrPool.m_DescriptorsPerSet = 2;
 
 		m_vUniformBufferDescrPools.resize(m_ThreadCount);
 		for(auto &UniformBufferDescrPool : m_vUniformBufferDescrPools)
 		{
 			UniformBufferDescrPool.m_IsUniformPool = true;
 			UniformBufferDescrPool.m_DefaultAllocSize = 512;
+			UniformBufferDescrPool.m_DescriptorsPerSet = 1;
 		}
 
 		bool Success = true;
 		Success &= AllocateDescriptorPool(m_StandardTextureDescrPool, CCommandBuffer::MAX_TEXTURES);
-		Success &= AllocateDescriptorPool(m_TextTextureDescrPool, 8);
+		Success &= AllocateDescriptorPool(m_TextTextureDescrPool, 16);
+		Success &= AllocateDescriptorPool(m_ColorGradeDescrPool, 8);
 		for(auto &UniformBufferDescrPool : m_vUniformBufferDescrPools)
 		{
 			Success &= AllocateDescriptorPool(UniformBufferDescrPool, 64);
@@ -5886,6 +6045,8 @@ public:
 		for(auto &DescrPool : m_StandardTextureDescrPool.m_vPools)
 			vkDestroyDescriptorPool(m_VKDevice, DescrPool.m_Pool, nullptr);
 		for(auto &DescrPool : m_TextTextureDescrPool.m_vPools)
+			vkDestroyDescriptorPool(m_VKDevice, DescrPool.m_Pool, nullptr);
+		for(auto &DescrPool : m_ColorGradeDescrPool.m_vPools)
 			vkDestroyDescriptorPool(m_VKDevice, DescrPool.m_Pool, nullptr);
 
 		for(auto &UniformBufferDescrPool : m_vUniformBufferDescrPools)
@@ -6285,6 +6446,11 @@ public:
 			if(!CreateTextureSamplers())
 				return -1;
 		}
+
+		if(!CreateFrameBlendImages())
+			return -1;
+		if(!CreateColorGradeResources())
+			return -1;
 
 		m_vStreamedVertexBuffers.resize(m_ThreadCount);
 		m_vStreamedUniformBuffers.resize(m_ThreadCount);
@@ -7789,11 +7955,825 @@ public:
 			pThread->m_IsRendering = false;
 		}
 	}
+
+	void ResetFrameBlendHistory()
+	{
+		for(auto &FrameBlendImage : m_vFrameBlendImages)
+			FrameBlendImage.m_Valid = false;
+		m_FrameBlendLastTime = 0;
+	}
+
+	[[nodiscard]] bool CreateFrameBlendDescriptorSet(SFrameBlendImage &FrameBlendImage)
+	{
+		VkDescriptorPool DescriptorPool;
+		if(!GetDescriptorPoolForAlloc(DescriptorPool, m_StandardTextureDescrPool, &FrameBlendImage.m_DescriptorSet, 1))
+			return false;
+
+		VkDescriptorSetAllocateInfo DesAllocInfo{};
+		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		DesAllocInfo.descriptorPool = DescriptorPool;
+		DesAllocInfo.descriptorSetCount = 1;
+		DesAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
+		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &FrameBlendImage.m_DescriptorSet.m_Descriptor) != VK_SUCCESS)
+			return false;
+
+		VkDescriptorImageInfo ImageInfo{};
+		ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		ImageInfo.imageView = FrameBlendImage.m_ImgView;
+		ImageInfo.sampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+
+		std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
+		aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		aDescriptorWrites[0].dstSet = FrameBlendImage.m_DescriptorSet.m_Descriptor;
+		aDescriptorWrites[0].dstBinding = 0;
+		aDescriptorWrites[0].dstArrayElement = 0;
+		aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		aDescriptorWrites[0].descriptorCount = 1;
+		aDescriptorWrites[0].pImageInfo = &ImageInfo;
+
+		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
+		return true;
+	}
+
+	[[nodiscard]] bool CreateFrameBlendImages()
+	{
+		auto Extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+		if(Extent.width == 0 || Extent.height == 0)
+			return true;
+
+		m_vFrameBlendImages.resize(m_SwapChainImageCount);
+		for(auto &FrameBlendImage : m_vFrameBlendImages)
+		{
+			if(!CreateImage(Extent.width, Extent.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, FrameBlendImage.m_Image, FrameBlendImage.m_ImgMem, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT))
+				return false;
+			FrameBlendImage.m_ImgView = CreateImageView(FrameBlendImage.m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+			if(!ImageBarrier(FrameBlendImage.m_Image, 0, 1, 0, 1, m_VKSurfFormat.format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
+				return false;
+			if(!ImageBarrier(FrameBlendImage.m_Image, 0, 1, 0, 1, m_VKSurfFormat.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+				return false;
+			if(!CreateFrameBlendDescriptorSet(FrameBlendImage))
+				return false;
+		}
+
+		ResetFrameBlendHistory();
+		m_FrameBlendEnabledLastFrame = false;
+		return true;
+	}
+
+	void DestroyFrameBlendImages()
+	{
+		for(auto &FrameBlendImage : m_vFrameBlendImages)
+		{
+			if(FrameBlendImage.m_DescriptorSet.m_Descriptor != VK_NULL_HANDLE)
+				FreeDescriptorSetFromPool(FrameBlendImage.m_DescriptorSet);
+			if(FrameBlendImage.m_ImgView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, FrameBlendImage.m_ImgView, nullptr);
+			if(FrameBlendImage.m_Image != VK_NULL_HANDLE)
+				vkDestroyImage(m_VKDevice, FrameBlendImage.m_Image, nullptr);
+			if(FrameBlendImage.m_ImgMem.m_BufferMem.m_Mem != VK_NULL_HANDLE)
+				FreeImageMemBlock(FrameBlendImage.m_ImgMem);
+		}
+
+		m_vFrameBlendImages.clear();
+		m_FrameBlendEnabledLastFrame = false;
+		m_FrameBlendLastTime = 0;
+	}
+
+	[[nodiscard]] bool FlushManualVertexBufferRange(const SDeviceMemoryBlock &BufferMem, size_t Offset, size_t DataSize)
+	{
+		VkMappedMemoryRange MemRange{};
+		MemRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+		MemRange.memory = BufferMem.m_Mem;
+		MemRange.offset = Offset;
+		auto AlignmentMod = ((VkDeviceSize)DataSize % m_NonCoherentMemAlignment);
+		auto AlignmentReq = (m_NonCoherentMemAlignment - AlignmentMod);
+		if(AlignmentMod == 0)
+			AlignmentReq = 0;
+		MemRange.size = DataSize + AlignmentReq;
+		if(MemRange.offset + MemRange.size > BufferMem.m_Size)
+			MemRange.size = VK_WHOLE_SIZE;
+		return vkFlushMappedMemoryRanges(m_VKDevice, 1, &MemRange) == VK_SUCCESS;
+	}
+
+	void FrameBlendImageBarrier(VkCommandBuffer &CommandBuffer, VkImage Image, VkImageLayout OldLayout, VkImageLayout NewLayout)
+	{
+		VkImageMemoryBarrier Barrier{};
+		Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		Barrier.oldLayout = OldLayout;
+		Barrier.newLayout = NewLayout;
+		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.image = Image;
+		Barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Barrier.subresourceRange.baseMipLevel = 0;
+		Barrier.subresourceRange.levelCount = 1;
+		Barrier.subresourceRange.baseArrayLayer = 0;
+		Barrier.subresourceRange.layerCount = 1;
+
+		VkPipelineStageFlags SourceStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		VkPipelineStageFlags DestinationStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+
+		if(OldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			SourceStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			SourceStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			SourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DestinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		}
+		else
+		{
+			dbg_assert_failed("Unsupported frame blend layout transition. OldLayout=%d NewLayout=%d", (int)OldLayout, (int)NewLayout);
+		}
+
+		vkCmdPipelineBarrier(CommandBuffer, SourceStage, DestinationStage, 0, 0, nullptr, 0, nullptr, 1, &Barrier);
+	}
+
+	[[nodiscard]] bool RenderFrameBlend(VkCommandBuffer &MainCommandBuffer)
+	{
+		if(m_vFrameBlendImages.empty() || m_LastPresentedSwapChainImageIndex >= m_vFrameBlendImages.size())
+			return true;
+
+		auto &FrameBlendImage = m_vFrameBlendImages[m_LastPresentedSwapChainImageIndex];
+		if(!FrameBlendImage.m_Valid)
+			return true;
+
+		const int Strength = std::clamp(g_RenetMotionBlurStrength.load(std::memory_order_relaxed), 0, 95);
+		const float TotalBlendStrength = (Strength / 95.0f) * 4.0f;
+		if(TotalBlendStrength <= 0.0f)
+			return true;
+		constexpr float MaxBlendAlphaPerPass = 0.85f;
+		const int RefPassCount = std::max(1, (int)std::ceil(TotalBlendStrength / MaxBlendAlphaPerPass));
+		const float RefAlphaPerPass = TotalBlendStrength / (float)RefPassCount;
+		const float RefAlpha60 = 1.0f - std::pow(1.0f - RefAlphaPerPass, RefPassCount);
+		const float FrameTime = RenetMotionBlurAdvanceFrameTime(m_FrameBlendLastTime);
+		const float EffectiveAlpha = RenetMotionBlurPersistence(RefAlpha60, FrameTime);
+		if(EffectiveAlpha <= 0.0f)
+			return true;
+
+		const int BlendPassCount = std::max(1, (int)std::ceil(std::log(1.0f - EffectiveAlpha) / std::log(1.0f - MaxBlendAlphaPerPass)));
+		const float BlendAlphaPerPass = 1.0f - std::pow(1.0f - EffectiveAlpha, 1.0f / (float)BlendPassCount);
+
+		const bool UseSecondaryCommandBuffer = m_ThreadCount > 1;
+		VkCommandBuffer CommandBuffer = MainCommandBuffer;
+		if(UseSecondaryCommandBuffer)
+		{
+			CommandBuffer = m_vFrameBlendCommandBuffers[m_CurImageIndex];
+			vkResetCommandBuffer(CommandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT);
+
+			VkCommandBufferInheritanceInfo InheritanceInfo{};
+			InheritanceInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
+			InheritanceInfo.framebuffer = m_vFramebufferList[m_CurImageIndex];
+			InheritanceInfo.occlusionQueryEnable = VK_FALSE;
+			InheritanceInfo.renderPass = m_VKRenderPass;
+			InheritanceInfo.subpass = 0;
+
+			VkCommandBufferBeginInfo BeginInfo{};
+			BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+			BeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT | VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
+			BeginInfo.pInheritanceInfo = &InheritanceInfo;
+
+			if(vkBeginCommandBuffer(CommandBuffer, &BeginInfo) != VK_SUCCESS)
+			{
+				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Frame blend command buffer cannot be filled anymore.");
+				return false;
+			}
+		}
+
+		CCommandBuffer::SState State{};
+		State.m_BlendMode = EBlendMode::ALPHA;
+		State.m_WrapMode = EWrapMode::CLAMP;
+		State.m_Texture = 0;
+		State.m_ScreenTL = vec2(0.0f, 0.0f);
+		auto Viewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
+		State.m_ScreenBR = vec2((float)Viewport.width, (float)Viewport.height);
+		State.m_ClipEnable = false;
+
+		SRenderCommandExecuteBuffer ExecBuffer{};
+		ExecBuffer.m_ThreadIndex = MAIN_THREAD_INDEX;
+		ExecBuffer.m_IndexBuffer = m_IndexBuffer;
+		ExecBufferFillDynamicStates(State, ExecBuffer);
+
+		bool IsTextured;
+		size_t BlendModeIndex;
+		size_t DynamicIndex;
+		size_t AddressModeIndex;
+		GetStateIndices(ExecBuffer, State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
+
+		auto &PipeLayout = GetStandardPipeLayout(false, true, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetStandardPipe(false, true, BlendModeIndex, DynamicIndex);
+		vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipeLine);
+		if(ExecBuffer.m_HasDynamicState)
+		{
+			vkCmdSetViewport(CommandBuffer, 0, 1, &ExecBuffer.m_Viewport);
+			vkCmdSetScissor(CommandBuffer, 0, 1, &ExecBuffer.m_Scissor);
+		}
+
+		std::array<CCommandBuffer::SVertex, 4> aVertices{};
+		aVertices[0].m_Pos = vec2(0.0f, 0.0f);
+		aVertices[1].m_Pos = vec2((float)Viewport.width, 0.0f);
+		aVertices[2].m_Pos = vec2((float)Viewport.width, (float)Viewport.height);
+		aVertices[3].m_Pos = vec2(0.0f, (float)Viewport.height);
+		aVertices[0].m_Tex = vec2(0.0f, 0.0f);
+		aVertices[1].m_Tex = vec2(1.0f, 0.0f);
+		aVertices[2].m_Tex = vec2(1.0f, 1.0f);
+		aVertices[3].m_Tex = vec2(0.0f, 1.0f);
+		for(auto &Vertex : aVertices)
+		{
+			Vertex.m_Color.r = 255;
+			Vertex.m_Color.g = 255;
+			Vertex.m_Color.b = 255;
+			Vertex.m_Color.a = (uint8_t)std::round(BlendAlphaPerPass * 255.0f);
+		}
+
+		VkBuffer VKBuffer;
+		SDeviceMemoryBlock VKBufferMem;
+		size_t BufferOff = 0;
+		if(!CreateStreamVertexBuffer(MAIN_THREAD_INDEX, VKBuffer, VKBufferMem, BufferOff, aVertices.data(), sizeof(CCommandBuffer::SVertex) * aVertices.size()))
+			return false;
+		if(!FlushManualVertexBufferRange(VKBufferMem, BufferOff, sizeof(CCommandBuffer::SVertex) * aVertices.size()))
+			return false;
+
+		std::array<VkBuffer, 1> aVertexBuffers = {VKBuffer};
+		std::array<VkDeviceSize, 1> aOffsets = {(VkDeviceSize)BufferOff};
+		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, aVertexBuffers.data(), aOffsets.data());
+		vkCmdBindIndexBuffer(CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+		std::array<float, 4 * 2> aMatrix;
+		GetStateMatrix(State, aMatrix);
+		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), aMatrix.data());
+		vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, PipeLayout, 0, 1, &FrameBlendImage.m_DescriptorSet.m_Descriptor, 0, nullptr);
+		for(int Pass = 0; Pass < BlendPassCount; ++Pass)
+			vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+
+		if(UseSecondaryCommandBuffer)
+		{
+			if(vkEndCommandBuffer(CommandBuffer) != VK_SUCCESS)
+			{
+				SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Frame blend command buffer cannot be ended anymore.");
+				return false;
+			}
+			vkCmdExecuteCommands(MainCommandBuffer, 1, &CommandBuffer);
+		}
+
+		return true;
+	}
+
+	void CopyFrameToFrameBlendHistory(VkCommandBuffer &CommandBuffer)
+	{
+		if(m_vFrameBlendImages.empty() || m_CurImageIndex >= m_vFrameBlendImages.size())
+			return;
+
+		auto &FrameBlendImage = m_vFrameBlendImages[m_CurImageIndex];
+		auto &SwapImage = m_vSwapChainImages[m_CurImageIndex];
+
+		FrameBlendImageBarrier(CommandBuffer, FrameBlendImage.m_Image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		FrameBlendImageBarrier(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+		VkImageCopy Region{};
+		Region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Region.srcSubresource.mipLevel = 0;
+		Region.srcSubresource.baseArrayLayer = 0;
+		Region.srcSubresource.layerCount = 1;
+		Region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Region.dstSubresource.mipLevel = 0;
+		Region.dstSubresource.baseArrayLayer = 0;
+		Region.dstSubresource.layerCount = 1;
+		Region.extent.width = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width;
+		Region.extent.height = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height;
+		Region.extent.depth = 1;
+
+		vkCmdCopyImage(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, FrameBlendImage.m_Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region);
+
+		FrameBlendImageBarrier(CommandBuffer, FrameBlendImage.m_Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		FrameBlendImageBarrier(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
+		FrameBlendImage.m_Valid = true;
+	}
+
+	void ColorGradeImageBarrier(VkCommandBuffer CommandBuffer, VkImage Image, VkImageLayout OldLayout, VkImageLayout NewLayout)
+	{
+		VkImageMemoryBarrier Barrier{};
+		Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		Barrier.oldLayout = OldLayout;
+		Barrier.newLayout = NewLayout;
+		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.image = Image;
+		Barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Barrier.subresourceRange.baseMipLevel = 0;
+		Barrier.subresourceRange.levelCount = 1;
+		Barrier.subresourceRange.baseArrayLayer = 0;
+		Barrier.subresourceRange.layerCount = 1;
+
+		VkPipelineStageFlags SrcStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+		VkPipelineStageFlags DstStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+
+		if(OldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			SrcStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+			DstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			SrcStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR && NewLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			SrcStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+			DstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		}
+		else if(OldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && NewLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+		{
+			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			Barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+			SrcStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+			DstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		}
+		else
+		{
+			dbg_assert_failed("Unsupported color grade layout transition. OldLayout=%d NewLayout=%d", (int)OldLayout, (int)NewLayout);
+		}
+
+		vkCmdPipelineBarrier(CommandBuffer, SrcStage, DstStage, 0, 0, nullptr, 0, nullptr, 1, &Barrier);
+	}
+
+	[[nodiscard]] bool CreateColorGradeRenderPassAndPipeline()
+	{
+		VkAttachmentDescription ColorAttachment{};
+		ColorAttachment.format = m_VKSurfFormat.format;
+		ColorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+		ColorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		ColorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		ColorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		ColorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		ColorAttachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		ColorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+		VkAttachmentReference ColorRef{};
+		ColorRef.attachment = 0;
+		ColorRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+		VkSubpassDescription Subpass{};
+		Subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+		Subpass.colorAttachmentCount = 1;
+		Subpass.pColorAttachments = &ColorRef;
+
+		VkSubpassDependency Dep{};
+		Dep.srcSubpass = VK_SUBPASS_EXTERNAL;
+		Dep.dstSubpass = 0;
+		Dep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		Dep.srcAccessMask = 0;
+		Dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		Dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		VkRenderPassCreateInfo RPInfo{};
+		RPInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+		RPInfo.attachmentCount = 1;
+		RPInfo.pAttachments = &ColorAttachment;
+		RPInfo.subpassCount = 1;
+		RPInfo.pSubpasses = &Subpass;
+		RPInfo.dependencyCount = 1;
+		RPInfo.pDependencies = &Dep;
+
+		if(vkCreateRenderPass(m_VKDevice, &RPInfo, nullptr, &m_ColorGradeRenderPass) != VK_SUCCESS)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating color grade render pass failed.");
+			return false;
+		}
+
+		VkPipelineShaderStageCreateInfo aShaderStages[2];
+		SShaderModule Module;
+		if(!CreateShaders("shader/vulkan/prim.vert.spv", "shader/vulkan/color_lut.frag.spv", aShaderStages, Module))
+			return false;
+
+		std::array<VkVertexInputAttributeDescription, 3> aInputAttr = {};
+		aInputAttr[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+		aInputAttr[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
+		aInputAttr[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, sizeof(float) * 4};
+
+		VkVertexInputBindingDescription BindingDesc{};
+		BindingDesc.binding = 0;
+		BindingDesc.stride = sizeof(float) * 4 + sizeof(uint8_t) * 4;
+		BindingDesc.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+		VkPipelineVertexInputStateCreateInfo VertexInputInfo{};
+		VertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+		VertexInputInfo.vertexBindingDescriptionCount = 1;
+		VertexInputInfo.pVertexBindingDescriptions = &BindingDesc;
+		VertexInputInfo.vertexAttributeDescriptionCount = aInputAttr.size();
+		VertexInputInfo.pVertexAttributeDescriptions = aInputAttr.data();
+
+		VkPipelineInputAssemblyStateCreateInfo InputAssembly{};
+		VkViewport Viewport{};
+		VkRect2D Scissor{};
+		VkPipelineViewportStateCreateInfo ViewportState{};
+		VkPipelineRasterizationStateCreateInfo Rasterizer{};
+		VkPipelineMultisampleStateCreateInfo Multisampling{};
+		VkPipelineColorBlendAttachmentState ColorBlendAttachment{};
+		VkPipelineColorBlendStateCreateInfo ColorBlending{};
+		GetStandardPipelineInfo(InputAssembly, Viewport, Scissor, ViewportState, Rasterizer, Multisampling, ColorBlendAttachment, ColorBlending);
+		Multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+		ColorBlendAttachment.blendEnable = VK_FALSE;
+
+		std::array<VkPushConstantRange, 2> aPushConstants{};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGPos), sizeof(SColorGradeFragPush)};
+
+		VkPipelineLayoutCreateInfo PipeLayoutInfo{};
+		PipeLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		PipeLayoutInfo.setLayoutCount = 1;
+		PipeLayoutInfo.pSetLayouts = &m_TextDescriptorSetLayout;
+		PipeLayoutInfo.pushConstantRangeCount = aPushConstants.size();
+		PipeLayoutInfo.pPushConstantRanges = aPushConstants.data();
+
+		if(vkCreatePipelineLayout(m_VKDevice, &PipeLayoutInfo, nullptr, &m_ColorGradePipeLayout) != VK_SUCCESS)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating color grade pipeline layout failed.");
+			return false;
+		}
+
+		std::array<VkDynamicState, 2> aDynamicStates = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+		VkPipelineDynamicStateCreateInfo DynamicState{};
+		DynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+		DynamicState.dynamicStateCount = aDynamicStates.size();
+		DynamicState.pDynamicStates = aDynamicStates.data();
+
+		VkGraphicsPipelineCreateInfo PipelineInfo{};
+		PipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+		PipelineInfo.stageCount = 2;
+		PipelineInfo.pStages = aShaderStages;
+		PipelineInfo.pVertexInputState = &VertexInputInfo;
+		PipelineInfo.pInputAssemblyState = &InputAssembly;
+		PipelineInfo.pViewportState = &ViewportState;
+		PipelineInfo.pRasterizationState = &Rasterizer;
+		PipelineInfo.pMultisampleState = &Multisampling;
+		PipelineInfo.pColorBlendState = &ColorBlending;
+		PipelineInfo.pDynamicState = &DynamicState;
+		PipelineInfo.layout = m_ColorGradePipeLayout;
+		PipelineInfo.renderPass = m_ColorGradeRenderPass;
+		PipelineInfo.subpass = 0;
+		PipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
+
+		if(vkCreateGraphicsPipelines(m_VKDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &m_ColorGradePipeline) != VK_SUCCESS)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating color grade pipeline failed.");
+			return false;
+		}
+
+		return true;
+	}
+
+	[[nodiscard]] bool CreateColorGradeFrameResources(size_t Index, uint32_t Width, uint32_t Height)
+	{
+		auto &Frame = m_vColorGradeFrames[Index];
+		if(!CreateImage(Width, Height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, Frame.m_SrcImage, Frame.m_SrcImgMem, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT))
+			return false;
+		Frame.m_SrcImgView = CreateImageView(Frame.m_SrcImage, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+		if(!ImageBarrier(Frame.m_SrcImage, 0, 1, 0, 1, m_VKSurfFormat.format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
+			return false;
+		if(!ImageBarrier(Frame.m_SrcImage, 0, 1, 0, 1, m_VKSurfFormat.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+			return false;
+
+		if(!CreateImage(COLOR_LUT_TEX_WIDTH, COLOR_LUT_TEX_HEIGHT, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TILING_OPTIMAL, Frame.m_LutImage, Frame.m_LutImgMem, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT))
+			return false;
+		Frame.m_LutImgView = CreateImageView(Frame.m_LutImage, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+		if(!ImageBarrier(Frame.m_LutImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
+			return false;
+		if(!ImageBarrier(Frame.m_LutImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+			return false;
+
+		VkFramebufferCreateInfo FbInfo{};
+		FbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+		FbInfo.renderPass = m_ColorGradeRenderPass;
+		FbInfo.attachmentCount = 1;
+		FbInfo.pAttachments = &m_vSwapChainImageViewList[Index];
+		FbInfo.width = Width;
+		FbInfo.height = Height;
+		FbInfo.layers = 1;
+		if(vkCreateFramebuffer(m_VKDevice, &FbInfo, nullptr, &Frame.m_Framebuffer) != VK_SUCCESS)
+			return false;
+
+		VkDescriptorPool DescriptorPool;
+		if(!GetDescriptorPoolForAlloc(DescriptorPool, m_ColorGradeDescrPool, &Frame.m_DescriptorSet, 1))
+			return false;
+
+		VkDescriptorSetAllocateInfo DesAllocInfo{};
+		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		DesAllocInfo.descriptorPool = DescriptorPool;
+		DesAllocInfo.descriptorSetCount = 1;
+		DesAllocInfo.pSetLayouts = &m_TextDescriptorSetLayout;
+		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &Frame.m_DescriptorSet.m_Descriptor) != VK_SUCCESS)
+			return false;
+
+		VkDescriptorImageInfo SrcInfo{};
+		SrcInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		SrcInfo.imageView = Frame.m_SrcImgView;
+		SrcInfo.sampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+
+		VkDescriptorImageInfo LutInfo{};
+		LutInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		LutInfo.imageView = Frame.m_LutImgView;
+		LutInfo.sampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+
+		std::array<VkWriteDescriptorSet, 2> aWrites{};
+		aWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		aWrites[0].dstSet = Frame.m_DescriptorSet.m_Descriptor;
+		aWrites[0].dstBinding = 0;
+		aWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		aWrites[0].descriptorCount = 1;
+		aWrites[0].pImageInfo = &SrcInfo;
+
+		aWrites[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		aWrites[1].dstSet = Frame.m_DescriptorSet.m_Descriptor;
+		aWrites[1].dstBinding = 1;
+		aWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		aWrites[1].descriptorCount = 1;
+		aWrites[1].pImageInfo = &LutInfo;
+
+		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aWrites.size()), aWrites.data(), 0, nullptr);
+		return true;
+	}
+
+	[[nodiscard]] bool CreateColorGradeResources()
+	{
+		auto Extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+		if(Extent.width == 0 || Extent.height == 0)
+			return true;
+
+		if(!CreateColorGradeRenderPassAndPipeline())
+			return false;
+
+		m_vColorGradeFrames.resize(m_SwapChainImageCount);
+		for(size_t i = 0; i < m_SwapChainImageCount; ++i)
+		{
+			if(!CreateColorGradeFrameResources(i, Extent.width, Extent.height))
+				return false;
+		}
+		return true;
+	}
+
+	void DestroyColorGradeResources()
+	{
+		for(auto &Frame : m_vColorGradeFrames)
+		{
+			if(Frame.m_DescriptorSet.m_Descriptor != VK_NULL_HANDLE)
+				FreeDescriptorSetFromPool(Frame.m_DescriptorSet);
+			if(Frame.m_Framebuffer != VK_NULL_HANDLE)
+				vkDestroyFramebuffer(m_VKDevice, Frame.m_Framebuffer, nullptr);
+			if(Frame.m_SrcImgView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, Frame.m_SrcImgView, nullptr);
+			if(Frame.m_SrcImage != VK_NULL_HANDLE)
+				vkDestroyImage(m_VKDevice, Frame.m_SrcImage, nullptr);
+			if(Frame.m_SrcImgMem.m_BufferMem.m_Mem != VK_NULL_HANDLE)
+				FreeImageMemBlock(Frame.m_SrcImgMem);
+			if(Frame.m_LutImgView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, Frame.m_LutImgView, nullptr);
+			if(Frame.m_LutImage != VK_NULL_HANDLE)
+				vkDestroyImage(m_VKDevice, Frame.m_LutImage, nullptr);
+			if(Frame.m_LutImgMem.m_BufferMem.m_Mem != VK_NULL_HANDLE)
+				FreeImageMemBlock(Frame.m_LutImgMem);
+		}
+		m_vColorGradeFrames.clear();
+
+		if(m_ColorGradePipeline != VK_NULL_HANDLE)
+		{
+			vkDestroyPipeline(m_VKDevice, m_ColorGradePipeline, nullptr);
+			m_ColorGradePipeline = VK_NULL_HANDLE;
+		}
+		if(m_ColorGradePipeLayout != VK_NULL_HANDLE)
+		{
+			vkDestroyPipelineLayout(m_VKDevice, m_ColorGradePipeLayout, nullptr);
+			m_ColorGradePipeLayout = VK_NULL_HANDLE;
+		}
+		if(m_ColorGradeRenderPass != VK_NULL_HANDLE)
+		{
+			vkDestroyRenderPass(m_VKDevice, m_ColorGradeRenderPass, nullptr);
+			m_ColorGradeRenderPass = VK_NULL_HANDLE;
+		}
+	}
+
+	[[nodiscard]] bool SyncColorLutForCurrentFrame()
+	{
+		if(m_vColorGradeFrames.empty() || m_CurImageIndex >= m_vColorGradeFrames.size())
+			return true;
+
+		uint64_t WantedVersion = 0;
+		std::array<uint8_t, COLOR_LUT_BYTE_LEN> LocalBytes;
+		{
+			std::lock_guard<std::mutex> Lock(g_RenetColorLutMutex);
+			if(!g_RenetColorLutEnabled || g_RenetColorLutVersion == 0)
+				return true;
+			if(m_vColorGradeFrames[m_CurImageIndex].m_LutVersion == g_RenetColorLutVersion)
+				return true;
+			WantedVersion = g_RenetColorLutVersion;
+			LocalBytes = g_RenetColorLutBytes;
+		}
+
+		auto &Frame = m_vColorGradeFrames[m_CurImageIndex];
+		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
+		if(!GetStagingBufferImage(StagingBuffer, LocalBytes.data(), COLOR_LUT_BYTE_LEN))
+			return false;
+
+		if(!ImageBarrier(Frame.m_LutImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
+			return false;
+		if(!CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Frame.m_LutImage, 0, 0, COLOR_LUT_TEX_WIDTH, COLOR_LUT_TEX_HEIGHT, 1))
+			return false;
+		if(!ImageBarrier(Frame.m_LutImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+			return false;
+
+		UploadAndFreeStagingImageMemBlock(StagingBuffer);
+		Frame.m_LutVersion = WantedVersion;
+		return true;
+	}
+
+	[[nodiscard]] bool RenderColorLut(VkCommandBuffer &CommandBuffer)
+	{
+		if(m_ColorGradePipeline == VK_NULL_HANDLE || m_vColorGradeFrames.empty() || m_CurImageIndex >= m_vColorGradeFrames.size())
+			return true;
+
+		auto &Frame = m_vColorGradeFrames[m_CurImageIndex];
+		const bool LutActive = RenetColorLutActive() && Frame.m_LutVersion != 0;
+		SColorGradeFragPush FragPush{};
+		{
+			std::lock_guard<std::mutex> Lock(g_RenetShockwavesMutex);
+			FragPush.gParams[0] = LutActive ? 1.0f : 0.0f;
+			FragPush.gParams[1] = static_cast<float>(g_RenetShockwaveCount);
+			FragPush.gParams[2] = g_RenetShockwaveAspect;
+			FragPush.gParams[3] = 0.0f;
+			for(uint32_t i = 0; i < g_RenetShockwaveCount && i < MAX_SHOCKWAVES; ++i)
+			{
+				for(int c = 0; c < 4; ++c)
+					FragPush.gWaves[i][c] = g_RenetShockwaves[i][c];
+			}
+		}
+		if(!LutActive && FragPush.gParams[1] < 0.5f)
+			return true;
+
+		auto &SwapImage = m_vSwapChainImages[m_CurImageIndex];
+		auto Extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+
+		ColorGradeImageBarrier(CommandBuffer, Frame.m_SrcImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		ColorGradeImageBarrier(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+		VkImageCopy Region{};
+		Region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Region.srcSubresource.layerCount = 1;
+		Region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		Region.dstSubresource.layerCount = 1;
+		Region.extent.width = Extent.width;
+		Region.extent.height = Extent.height;
+		Region.extent.depth = 1;
+		vkCmdCopyImage(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Frame.m_SrcImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region);
+
+		ColorGradeImageBarrier(CommandBuffer, Frame.m_SrcImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		ColorGradeImageBarrier(CommandBuffer, SwapImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+		VkRenderPassBeginInfo RPBegin{};
+		RPBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+		RPBegin.renderPass = m_ColorGradeRenderPass;
+		RPBegin.framebuffer = Frame.m_Framebuffer;
+		RPBegin.renderArea.offset = {0, 0};
+		RPBegin.renderArea.extent = Extent;
+		vkCmdBeginRenderPass(CommandBuffer, &RPBegin, VK_SUBPASS_CONTENTS_INLINE);
+
+		vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_ColorGradePipeline);
+
+		VkViewport Viewport{};
+		Viewport.x = 0.0f;
+		Viewport.y = 0.0f;
+		Viewport.width = (float)Extent.width;
+		Viewport.height = (float)Extent.height;
+		Viewport.minDepth = 0.0f;
+		Viewport.maxDepth = 1.0f;
+		vkCmdSetViewport(CommandBuffer, 0, 1, &Viewport);
+
+		VkRect2D Scissor{{0, 0}, Extent};
+		vkCmdSetScissor(CommandBuffer, 0, 1, &Scissor);
+
+		std::array<CCommandBuffer::SVertex, 4> aVertices{};
+		aVertices[0].m_Pos = vec2(0.0f, 0.0f);
+		aVertices[1].m_Pos = vec2((float)Extent.width, 0.0f);
+		aVertices[2].m_Pos = vec2((float)Extent.width, (float)Extent.height);
+		aVertices[3].m_Pos = vec2(0.0f, (float)Extent.height);
+		aVertices[0].m_Tex = vec2(0.0f, 0.0f);
+		aVertices[1].m_Tex = vec2(1.0f, 0.0f);
+		aVertices[2].m_Tex = vec2(1.0f, 1.0f);
+		aVertices[3].m_Tex = vec2(0.0f, 1.0f);
+		for(auto &Vertex : aVertices)
+		{
+			Vertex.m_Color.r = 255;
+			Vertex.m_Color.g = 255;
+			Vertex.m_Color.b = 255;
+			Vertex.m_Color.a = 255;
+		}
+
+		VkBuffer VKBuffer;
+		SDeviceMemoryBlock VKBufferMem;
+		size_t BufferOff = 0;
+		if(!CreateStreamVertexBuffer(MAIN_THREAD_INDEX, VKBuffer, VKBufferMem, BufferOff, aVertices.data(), sizeof(CCommandBuffer::SVertex) * aVertices.size()))
+		{
+			vkCmdEndRenderPass(CommandBuffer);
+			return false;
+		}
+		if(!FlushManualVertexBufferRange(VKBufferMem, BufferOff, sizeof(CCommandBuffer::SVertex) * aVertices.size()))
+		{
+			vkCmdEndRenderPass(CommandBuffer);
+			return false;
+		}
+
+		std::array<VkBuffer, 1> aVertexBuffers = {VKBuffer};
+		std::array<VkDeviceSize, 1> aOffsets = {(VkDeviceSize)BufferOff};
+		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, aVertexBuffers.data(), aOffsets.data());
+		vkCmdBindIndexBuffer(CommandBuffer, m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+		CCommandBuffer::SState State{};
+		State.m_ScreenTL = vec2(0.0f, 0.0f);
+		State.m_ScreenBR = vec2((float)Extent.width, (float)Extent.height);
+		std::array<float, 4 * 2> aMatrix;
+		GetStateMatrix(State, aMatrix);
+		vkCmdPushConstants(CommandBuffer, m_ColorGradePipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), aMatrix.data());
+		vkCmdPushConstants(CommandBuffer, m_ColorGradePipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGPos), sizeof(SColorGradeFragPush), &FragPush);
+		vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_ColorGradePipeLayout, 0, 1, &Frame.m_DescriptorSet.m_Descriptor, 0, nullptr);
+		vkCmdDrawIndexed(CommandBuffer, 6, 1, 0, 0, 0);
+
+		vkCmdEndRenderPass(CommandBuffer);
+		return true;
+	}
 };
 
 CCommandProcessorFragment_GLBase *CreateVulkanCommandProcessorFragment()
 {
 	return new CCommandProcessorFragment_Vulkan();
+}
+
+void VulkanSetMotionBlur(bool Enabled, int Strength)
+{
+	g_RenetMotionBlurEnabled.store(Enabled, std::memory_order_relaxed);
+	g_RenetMotionBlurStrength.store(std::clamp(Strength, 0, 95), std::memory_order_relaxed);
+}
+
+void VulkanSetColorLut(bool Enabled, uint64_t Version, const uint8_t *pData, size_t Len)
+{
+	std::lock_guard<std::mutex> Lock(g_RenetColorLutMutex);
+	if(!Enabled || pData == nullptr || Len != COLOR_LUT_BYTE_LEN)
+	{
+		g_RenetColorLutEnabled = false;
+		return;
+	}
+	g_RenetColorLutEnabled = true;
+	if(Version != g_RenetColorLutVersion)
+	{
+		std::memcpy(g_RenetColorLutBytes.data(), pData, COLOR_LUT_BYTE_LEN);
+		g_RenetColorLutVersion = Version == 0 ? 1 : Version;
+	}
+}
+
+void VulkanSetShockwaves(float Aspect, const float (*pWaves)[4], size_t Count)
+{
+	std::lock_guard<std::mutex> Lock(g_RenetShockwavesMutex);
+	g_RenetShockwaveAspect = Aspect > 0.1f ? Aspect : 1.0f;
+	const uint32_t ClampedCount = (pWaves == nullptr) ? 0u : static_cast<uint32_t>(std::min(Count, MAX_SHOCKWAVES));
+	g_RenetShockwaveCount = ClampedCount;
+	for(uint32_t i = 0; i < ClampedCount; ++i)
+	{
+		for(int c = 0; c < 4; ++c)
+			g_RenetShockwaves[i][c] = pWaves[i][c];
+	}
 }
 
 #endif

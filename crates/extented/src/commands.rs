@@ -1412,6 +1412,8 @@ pub const CMD_TEE_TAIL_STYLE: ExtCommandSpec = ExtCommandSpec {
             "Neon glow",
             "Helix",
             "Plasma orbs",
+            "New Year",
+            "Constellation",
         ],
     },
     help: "Visual rendering style of tee tail",
@@ -1676,6 +1678,7 @@ pub const CMD_HAMMER_HIT_STYLE: ExtCommandSpec = ExtCommandSpec {
             "Particle Burst",
             "Blackhole Implosion",
             "Directional Slash",
+            "New Year",
         ],
     },
     help: "Visual animation style for successful hammer hits",
@@ -2010,6 +2013,12 @@ pub const CMD_HUD_LAST_NOTIFY_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Bool,
     help: "Show last-alive HUD bubble only when inside a DDRace team",
 };
+pub const CMD_HUD_LAST_NOTIFY_IGNORE_DUMMY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hud_last_notify_ignore_dummy",
+    legacy_name: "re_hud_last_notify_ignore_dummy",
+    kind: CommandValueKind::Bool,
+    help: "Ignore your connected dummy in team last-alive HUD bubble checks",
+};
 pub const CMD_NOTIFY_LAST_ALIVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_notify_last_alive",
     legacy_name: "re_notify_last_alive",
@@ -2027,6 +2036,12 @@ pub const CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_notify_last_alive_team_only",
     kind: CommandValueKind::Bool,
     help: "Notify about last alive player only when inside a DDRace team",
+};
+pub const CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_notify_last_alive_ignore_dummy",
+    legacy_name: "re_notify_last_alive_ignore_dummy",
+    kind: CommandValueKind::Bool,
+    help: "Ignore your connected dummy in team last-alive notification checks",
 };
 pub const CMD_HUD_LAST_NOTIFY_TEXT: ExtCommandSpec = ExtCommandSpec {
     name: "re_hud_last_notify_text",
@@ -2221,6 +2236,12 @@ pub const CMD_HIDE_CHAT_STATUS: ExtCommandSpec = ExtCommandSpec {
     legacy_name: "re_hide_chat_status",
     kind: CommandValueKind::Bool,
     help: "Hide your chatting status flag from other players while typing in chat",
+};
+pub const CMD_HIDE_CHAT_STATUS_COMMANDS_ONLY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hide_chat_status_commands_only",
+    legacy_name: "re_hide_chat_status_commands_only",
+    kind: CommandValueKind::Bool,
+    help: "Hide chatting status only while typing /c or /w commands in chat",
 };
 pub const CMD_MENU_TEE_CURSOR: ExtCommandSpec = ExtCommandSpec {
     name: "re_menu_tee_cursor",
@@ -2559,6 +2580,22 @@ pub const CMD_SMOOTH_DEATH_TRANSITION_SMOOTHNESS: ExtCommandSpec = ExtCommandSpe
         unit: "%",
     },
     help: "Smoothness of the death-to-spawn camera transition",
+};
+pub const CMD_SMOOTH_DUMMY_TRANSITION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_dummy_transition",
+    legacy_name: "re_smooth_dummy_transition",
+    kind: CommandValueKind::Bool,
+    help: "Smoothly glide the camera when switching between your main tee and dummy",
+};
+pub const CMD_SMOOTH_DUMMY_TRANSITION_SMOOTHNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_smooth_dummy_transition_smoothness",
+    legacy_name: "re_smooth_dummy_transition_smoothness",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Smoothness of the camera transition when switching dummies",
 };
 pub const CMD_UNPAUSE_ON_MOVE: ExtCommandSpec = ExtCommandSpec {
     name: "re_unpause_on_move",
@@ -3334,6 +3371,774 @@ pub const CMD_AUTO_VOTE_FAR_TEXT: ExtCommandSpec = ExtCommandSpec {
     kind: CommandValueKind::Text,
     help: "Chat message sent on auto F4 vote (%t = race time in hh:mm:ss)",
 };
+pub const CMD_NAMEPLATE_GRADIENT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient",
+    legacy_name: "re_nameplate_gradient",
+    kind: CommandValueKind::Bool,
+    help: "Render animated gradient on player nicknames",
+};
+pub const CMD_NAMEPLATE_GRADIENT_CLAN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_clan",
+    legacy_name: "re_nameplate_gradient_clan",
+    kind: CommandValueKind::Bool,
+    help: "Render animated gradient on player clan tags",
+};
+pub const CMD_NAMEPLATE_GRADIENT_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_mode",
+    legacy_name: "re_nameplate_gradient_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Skin", "Custom", "Rainbow"],
+    },
+    help: "Gradient color source mode",
+};
+pub const CMD_NAMEPLATE_GRADIENT_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_target",
+    legacy_name: "re_nameplate_gradient_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "Others", "All"],
+    },
+    help: "Which players receive text gradient",
+};
+pub const CMD_NAMEPLATE_GRADIENT_ANIMATE_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_animate_speed",
+    legacy_name: "re_nameplate_gradient_animate_speed",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Gradient animation sweep speed",
+};
+pub const CMD_NAMEPLATE_GRADIENT_COLOR_COUNT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_color_count",
+    legacy_name: "re_nameplate_gradient_color_count",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 4,
+        unit: "",
+    },
+    help: "Number of custom gradient color stops",
+};
+pub const CMD_NAMEPLATE_GRADIENT_COLOR1: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_color1",
+    legacy_name: "re_nameplate_gradient_color1",
+    kind: CommandValueKind::Color,
+    help: "Custom gradient color stop 1",
+};
+pub const CMD_NAMEPLATE_GRADIENT_COLOR2: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_color2",
+    legacy_name: "re_nameplate_gradient_color2",
+    kind: CommandValueKind::Color,
+    help: "Custom gradient color stop 2",
+};
+pub const CMD_NAMEPLATE_GRADIENT_COLOR3: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_color3",
+    legacy_name: "re_nameplate_gradient_color3",
+    kind: CommandValueKind::Color,
+    help: "Custom gradient color stop 3",
+};
+pub const CMD_NAMEPLATE_GRADIENT_COLOR4: ExtCommandSpec = ExtCommandSpec {
+    name: "re_nameplate_gradient_color4",
+    legacy_name: "re_nameplate_gradient_color4",
+    kind: CommandValueKind::Color,
+    help: "Custom gradient color stop 4",
+};
+pub const CMD_PARTICLES_3D: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles",
+    legacy_name: "re_3d_particles",
+    kind: CommandValueKind::Bool,
+    help: "Enable floating 3D wireframe particles",
+};
+pub const CMD_PARTICLES_3D_ONLY_ENTITIES: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_only_entities",
+    legacy_name: "re_3d_particles_only_entities",
+    kind: CommandValueKind::Bool,
+    help: "Show 3D particles in game only when entities/tiles are enabled",
+};
+pub const CMD_PARTICLES_3D_IN_MENU: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_in_menu",
+    legacy_name: "re_3d_particles_in_menu",
+    kind: CommandValueKind::Bool,
+    help: "Render 3D particles in main and in-game menus",
+};
+pub const CMD_PARTICLES_3D_TYPE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_type",
+    legacy_name: "re_3d_particles_type",
+    kind: CommandValueKind::Choice {
+        choices: &["Cube", "Heart", "Snowflake", "Mixed"],
+    },
+    help: "3D particle shape",
+};
+pub const CMD_PARTICLES_3D_DENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_density",
+    legacy_name: "re_3d_particles_density",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 600,
+        unit: "",
+    },
+    help: "3D particle density",
+};
+pub const CMD_PARTICLES_3D_SIZE_MAX: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_size_max",
+    legacy_name: "re_3d_particles_size_max",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 200,
+        unit: "",
+    },
+    help: "Maximum size of 3D particles",
+};
+pub const CMD_PARTICLES_3D_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_speed",
+    legacy_name: "re_3d_particles_speed",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 500,
+        unit: "",
+    },
+    help: "Base speed of 3D particles",
+};
+pub const CMD_PARTICLES_3D_DEPTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_depth",
+    legacy_name: "re_3d_particles_depth",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 1000,
+        unit: "",
+    },
+    help: "Depth range of 3D particles",
+};
+pub const CMD_PARTICLES_3D_ALPHA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_alpha",
+    legacy_name: "re_3d_particles_alpha",
+    kind: CommandValueKind::Int {
+        min: 1,
+        max: 100,
+        unit: "%",
+    },
+    help: "Opacity of 3D particles",
+};
+pub const CMD_PARTICLES_3D_PUSH_RADIUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_push_radius",
+    legacy_name: "re_3d_particles_push_radius",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "",
+    },
+    help: "Repulsion radius around player or cursor",
+};
+pub const CMD_PARTICLES_3D_PUSH_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_push_strength",
+    legacy_name: "re_3d_particles_push_strength",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 2000,
+        unit: "",
+    },
+    help: "Repulsion strength around player or cursor",
+};
+pub const CMD_PARTICLES_3D_COLLIDE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_collide",
+    legacy_name: "re_3d_particles_collide",
+    kind: CommandValueKind::Bool,
+    help: "Enable collisions between 3D particles",
+};
+pub const CMD_PARTICLES_3D_VIEW_MARGIN: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_view_margin",
+    legacy_name: "re_3d_particles_view_margin",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 1000,
+        unit: "",
+    },
+    help: "Extra view margin around screen for 3D particles",
+};
+pub const CMD_PARTICLES_3D_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_color_mode",
+    legacy_name: "re_3d_particles_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Custom", "Random"],
+    },
+    help: "3D particle color mode",
+};
+pub const CMD_PARTICLES_3D_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_color",
+    legacy_name: "re_3d_particles_color",
+    kind: CommandValueKind::Color,
+    help: "Custom color for 3D particles",
+};
+pub const CMD_PARTICLES_3D_GLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_glow",
+    legacy_name: "re_3d_particles_glow",
+    kind: CommandValueKind::Bool,
+    help: "Enable glow shadow pass for 3D particles",
+};
+pub const CMD_PARTICLES_3D_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_target",
+    legacy_name: "re_3d_particles_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Tee", "Cursor", "Tee & Cursor", "Off"],
+    },
+    help: "In-game physics interaction target for 3D particles",
+};
+pub const CMD_PARTICLES_3D_CURSOR_PHYSICS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_3d_particles_cursor_physics",
+    legacy_name: "re_3d_particles_cursor_physics",
+    kind: CommandValueKind::Bool,
+    help: "Allow pushing 3D particles with the cursor in menu and game",
+};
+pub const CMD_LASER_GLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_laser_glow",
+    legacy_name: "re_laser_glow",
+    kind: CommandValueKind::Bool,
+    help: "Enable custom visual style for rifle laser",
+};
+pub const CMD_LASER_GLOW_POWER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_laser_glow_power",
+    legacy_name: "re_laser_glow_power",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Rifle laser glow intensity",
+};
+pub const CMD_LASER_GLOW_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_laser_glow_mode",
+    legacy_name: "re_laser_glow_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Classic", "Prism", "Pulse", "Crystal"],
+    },
+    help: "Rifle laser visual style",
+};
+pub const CMD_LASER_GLOW_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_laser_glow_color",
+    legacy_name: "re_laser_glow_color",
+    kind: CommandValueKind::Color,
+    help: "Custom color for rifle laser (0 uses default)",
+};
+pub const CMD_SHOTGUN_GLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_shotgun_glow",
+    legacy_name: "re_shotgun_glow",
+    kind: CommandValueKind::Bool,
+    help: "Enable custom visual style for shotgun laser",
+};
+pub const CMD_SHOTGUN_GLOW_POWER: ExtCommandSpec = ExtCommandSpec {
+    name: "re_shotgun_glow_power",
+    legacy_name: "re_shotgun_glow_power",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Shotgun laser glow intensity",
+};
+pub const CMD_SHOTGUN_GLOW_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_shotgun_glow_mode",
+    legacy_name: "re_shotgun_glow_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Classic", "Prism", "Pulse", "Crystal"],
+    },
+    help: "Shotgun laser visual style",
+};
+pub const CMD_SHOTGUN_GLOW_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_shotgun_glow_color",
+    legacy_name: "re_shotgun_glow_color",
+    kind: CommandValueKind::Color,
+    help: "Custom color for shotgun laser (0 uses default)",
+};
+pub const CMD_MOTION_BLUR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_motion_blur",
+    legacy_name: "re_motion_blur",
+    kind: CommandValueKind::Bool,
+    help: "Enable motion blur via previous-frame blending",
+};
+pub const CMD_MOTION_BLUR_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_motion_blur_strength",
+    legacy_name: "re_motion_blur_strength",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 95,
+        unit: "%",
+    },
+    help: "Motion blur frame blending strength",
+};
+pub const CMD_COLOR_CORRECTION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_correction",
+    legacy_name: "re_color_correction",
+    kind: CommandValueKind::Bool,
+    help: "Enable screen color grading and presets",
+};
+pub const CMD_COLOR_PRESET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_preset",
+    legacy_name: "re_color_preset",
+    kind: CommandValueKind::Choice {
+        choices: &[
+            "Standard",
+            "Night",
+            "Cinema",
+            "Monochrome",
+            "Noir",
+            "High Contrast",
+            "Vibrant",
+            "Gloomy",
+            "Warm",
+            "Cool",
+            "Manual",
+        ],
+    },
+    help: "Color grading preset or manual adjustment",
+};
+pub const CMD_COLOR_PRESET_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_preset_strength",
+    legacy_name: "re_color_preset_strength",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Color grading intensity",
+};
+pub const CMD_COLOR_BRIGHTNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_brightness",
+    legacy_name: "re_color_brightness",
+    kind: CommandValueKind::Int {
+        min: -50,
+        max: 50,
+        unit: "%",
+    },
+    help: "Manual brightness offset",
+};
+pub const CMD_COLOR_CONTRAST: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_contrast",
+    legacy_name: "re_color_contrast",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 200,
+        unit: "%",
+    },
+    help: "Manual contrast scale",
+};
+pub const CMD_COLOR_SATURATION: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_saturation",
+    legacy_name: "re_color_saturation",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 200,
+        unit: "%",
+    },
+    help: "Manual color saturation",
+};
+pub const CMD_COLOR_VIBRANCE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_vibrance",
+    legacy_name: "re_color_vibrance",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "%",
+    },
+    help: "Manual vibrance adjustment",
+};
+pub const CMD_COLOR_TEMPERATURE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_temperature",
+    legacy_name: "re_color_temperature",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "",
+    },
+    help: "Manual color temperature (-cool to +warm)",
+};
+pub const CMD_COLOR_TINT: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_tint",
+    legacy_name: "re_color_tint",
+    kind: CommandValueKind::Int {
+        min: -100,
+        max: 100,
+        unit: "",
+    },
+    help: "Manual green-magenta tint",
+};
+pub const CMD_COLOR_GAMMA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_gamma",
+    legacy_name: "re_color_gamma",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 200,
+        unit: "%",
+    },
+    help: "Manual gamma curve",
+};
+pub const CMD_COLOR_ADAPTIVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_adaptive",
+    legacy_name: "re_color_adaptive",
+    kind: CommandValueKind::Bool,
+    help: "Adapt color warmth and brightness based on time of day",
+};
+pub const CMD_COLOR_ADAPTIVE_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_color_adaptive_strength",
+    legacy_name: "re_color_adaptive_strength",
+    kind: CommandValueKind::Int {
+        min: 0,
+        max: 100,
+        unit: "%",
+    },
+    help: "Strength of time-of-day adaptive color adjustment",
+};
+pub const CMD_CVD_ENABLED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_enabled",
+    legacy_name: "re_cvd_enabled",
+    kind: CommandValueKind::Bool,
+    help: "Enable multi-condition color blindness compensation",
+};
+pub const CMD_CVD_PROTANOMALY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_protanomaly",
+    legacy_name: "re_cvd_protanomaly",
+    kind: CommandValueKind::Bool,
+    help: "Enable Protanomaly compensation",
+};
+pub const CMD_CVD_PROTANOMALY_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_protanomaly_sev",
+    legacy_name: "re_cvd_protanomaly_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Protanomaly compensation strength",
+};
+pub const CMD_CVD_DEUTERANOMALY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_deuteranomaly",
+    legacy_name: "re_cvd_deuteranomaly",
+    kind: CommandValueKind::Bool,
+    help: "Enable Deuteranomaly compensation",
+};
+pub const CMD_CVD_DEUTERANOMALY_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_deuteranomaly_sev",
+    legacy_name: "re_cvd_deuteranomaly_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Deuteranomaly compensation strength",
+};
+pub const CMD_CVD_TRITANOMALY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_tritanomaly",
+    legacy_name: "re_cvd_tritanomaly",
+    kind: CommandValueKind::Bool,
+    help: "Enable Tritanomaly compensation",
+};
+pub const CMD_CVD_TRITANOMALY_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_tritanomaly_sev",
+    legacy_name: "re_cvd_tritanomaly_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Tritanomaly compensation strength",
+};
+pub const CMD_CVD_PROTANOPIA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_protanopia",
+    legacy_name: "re_cvd_protanopia",
+    kind: CommandValueKind::Bool,
+    help: "Enable Protanopia compensation",
+};
+pub const CMD_CVD_PROTANOPIA_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_protanopia_sev",
+    legacy_name: "re_cvd_protanopia_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Protanopia compensation strength",
+};
+pub const CMD_CVD_DEUTERANOPIA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_deuteranopia",
+    legacy_name: "re_cvd_deuteranopia",
+    kind: CommandValueKind::Bool,
+    help: "Enable Deuteranopia compensation",
+};
+pub const CMD_CVD_DEUTERANOPIA_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_deuteranopia_sev",
+    legacy_name: "re_cvd_deuteranopia_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Deuteranopia compensation strength",
+};
+pub const CMD_CVD_TRITANOPIA: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_tritanopia",
+    legacy_name: "re_cvd_tritanopia",
+    kind: CommandValueKind::Bool,
+    help: "Enable Tritanopia compensation",
+};
+pub const CMD_CVD_TRITANOPIA_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_tritanopia_sev",
+    legacy_name: "re_cvd_tritanopia_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Tritanopia compensation strength",
+};
+pub const CMD_CVD_ROD_MONO: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_rod_mono",
+    legacy_name: "re_cvd_rod_mono",
+    kind: CommandValueKind::Bool,
+    help: "Enable Rod monochromacy luminance-encoded compensation",
+};
+pub const CMD_CVD_ROD_MONO_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_rod_mono_sev",
+    legacy_name: "re_cvd_rod_mono_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Rod monochromacy compensation strength",
+};
+pub const CMD_CVD_BCM: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_bcm",
+    legacy_name: "re_cvd_bcm",
+    kind: CommandValueKind::Bool,
+    help: "Enable Blue cone monochromacy S-cone/rod compensation",
+};
+pub const CMD_CVD_BCM_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_bcm_sev",
+    legacy_name: "re_cvd_bcm_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Blue cone monochromacy compensation strength",
+};
+pub const CMD_CVD_VERRIEST1: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest1",
+    legacy_name: "re_cvd_verriest1",
+    kind: CommandValueKind::Bool,
+    help: "Enable acquired Verriest type I compensation",
+};
+pub const CMD_CVD_VERRIEST1_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest1_sev",
+    legacy_name: "re_cvd_verriest1_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Verriest type I compensation strength",
+};
+pub const CMD_CVD_VERRIEST2: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest2",
+    legacy_name: "re_cvd_verriest2",
+    kind: CommandValueKind::Bool,
+    help: "Enable acquired Verriest type II compensation",
+};
+pub const CMD_CVD_VERRIEST2_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest2_sev",
+    legacy_name: "re_cvd_verriest2_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Verriest type II compensation strength",
+};
+pub const CMD_CVD_VERRIEST3: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest3",
+    legacy_name: "re_cvd_verriest3",
+    kind: CommandValueKind::Bool,
+    help: "Enable acquired Verriest type III compensation",
+};
+pub const CMD_CVD_VERRIEST3_SEV: ExtCommandSpec = ExtCommandSpec {
+    name: "re_cvd_verriest3_sev",
+    legacy_name: "re_cvd_verriest3_sev",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 100,
+        unit: "%",
+    },
+    help: "Verriest type III compensation strength",
+};
+pub const CMD_PISTOL_RECOIL: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pistol_recoil",
+    legacy_name: "re_pistol_recoil",
+    kind: CommandValueKind::Bool,
+    help: "Enable enhanced visual pistol recoil animation",
+};
+pub const CMD_PISTOL_RECOIL_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pistol_recoil_strength",
+    legacy_name: "re_pistol_recoil_strength",
+    kind: CommandValueKind::Int {
+        min: 25,
+        max: 250,
+        unit: "%",
+    },
+    help: "Pistol visual recoil kick strength",
+};
+pub const CMD_PISTOL_SMOKE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pistol_smoke",
+    legacy_name: "re_pistol_smoke",
+    kind: CommandValueKind::Bool,
+    help: "Emit muzzle smoke puffs when firing pistol",
+};
+pub const CMD_PISTOL_CASINGS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_pistol_casings",
+    legacy_name: "re_pistol_casings",
+    kind: CommandValueKind::Bool,
+    help: "Eject spinning brass shell casings when firing pistol",
+};
+pub const CMD_TEE_ELASTIC: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_elastic",
+    legacy_name: "re_tee_elastic",
+    kind: CommandValueKind::Bool,
+    help: "Apply elastic squash-and-stretch deformation when hit by hammer",
+};
+pub const CMD_TEE_ELASTIC_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_tee_elastic_strength",
+    legacy_name: "re_tee_elastic_strength",
+    kind: CommandValueKind::Int {
+        min: 20,
+        max: 200,
+        unit: "%",
+    },
+    help: "Elastic tee deformation intensity",
+};
+pub const CMD_JUMP_SHOCKWAVE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_jump_shockwave",
+    legacy_name: "re_jump_shockwave",
+    kind: CommandValueKind::Bool,
+    help: "Render refractive shockwave ring when jumping from ground",
+};
+pub const CMD_JUMP_SHOCKWAVE_OTHERS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_jump_shockwave_others",
+    legacy_name: "re_jump_shockwave_others",
+    kind: CommandValueKind::Bool,
+    help: "Show jump shockwaves for other players",
+};
+pub const CMD_JUMP_SHOCKWAVE_RADIUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_jump_shockwave_radius",
+    legacy_name: "re_jump_shockwave_radius",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 45,
+        unit: "",
+    },
+    help: "Shockwave expansion radius in tenths of a tile",
+};
+pub const CMD_JUMP_SHOCKWAVE_STRENGTH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_jump_shockwave_strength",
+    legacy_name: "re_jump_shockwave_strength",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 200,
+        unit: "%",
+    },
+    help: "Shockwave space distortion strength",
+};
+pub const CMD_HOOK_GLOW: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow",
+    legacy_name: "re_hook_glow",
+    kind: CommandValueKind::Bool,
+    help: "Render soft luminous glow around hooks",
+};
+pub const CMD_HOOK_GLOW_TARGET: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_target",
+    legacy_name: "re_hook_glow_target",
+    kind: CommandValueKind::Choice {
+        choices: &["Own", "All"],
+    },
+    help: "Which players receive hook glow",
+};
+pub const CMD_HOOK_GLOW_COLOR_MODE: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_color_mode",
+    legacy_name: "re_hook_glow_color_mode",
+    kind: CommandValueKind::Choice {
+        choices: &["Solid", "Tee color", "RGB", "Speed"],
+    },
+    help: "Hook glow coloring mode",
+};
+pub const CMD_HOOK_GLOW_COLOR: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_color",
+    legacy_name: "re_hook_glow_color",
+    kind: CommandValueKind::Color,
+    help: "Solid hook glow color (packed HSLA)",
+};
+pub const CMD_HOOK_GLOW_RAINBOW_SPEED: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_rainbow_speed",
+    legacy_name: "re_hook_glow_rainbow_speed",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 200,
+        unit: "%",
+    },
+    help: "RGB cycle speed percentage for hook glow",
+};
+pub const CMD_HOOK_GLOW_THICKNESS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_thickness",
+    legacy_name: "re_hook_glow_thickness",
+    kind: CommandValueKind::Int {
+        min: 2,
+        max: 18,
+        unit: "",
+    },
+    help: "Hook glow width in world units",
+};
+pub const CMD_HOOK_GLOW_INTENSITY: ExtCommandSpec = ExtCommandSpec {
+    name: "re_hook_glow_intensity",
+    legacy_name: "re_hook_glow_intensity",
+    kind: CommandValueKind::Int {
+        min: 10,
+        max: 200,
+        unit: "%",
+    },
+    help: "Hook glow brightness percentage",
+};
+pub const CMD_SCREEN_STRETCH: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_stretch",
+    legacy_name: "re_screen_stretch",
+    kind: CommandValueKind::Choice {
+        choices: &["Off", "16:9", "16:10", "4:3", "5:4", "21:9", "1:1", "Custom"],
+    },
+    help: "Resolution-preserving aspect ratio stretch preset",
+};
+pub const CMD_SCREEN_STRETCH_RATIO: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_stretch_ratio",
+    legacy_name: "re_screen_stretch_ratio",
+    kind: CommandValueKind::Int {
+        min: 50,
+        max: 300,
+        unit: "%",
+    },
+    help: "Custom aspect ratio percentage (133 = 4:3, 178 = 16:9)",
+};
+pub const CMD_SCREEN_STRETCH_WORLD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_stretch_world",
+    legacy_name: "re_screen_stretch_world",
+    kind: CommandValueKind::Bool,
+    help: "Apply aspect stretch to world camera and gameplay",
+};
+pub const CMD_SCREEN_STRETCH_HUD: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_stretch_hud",
+    legacy_name: "re_screen_stretch_hud",
+    kind: CommandValueKind::Bool,
+    help: "Apply aspect stretch to HUD overlay",
+};
+pub const CMD_SCREEN_STRETCH_MENUS: ExtCommandSpec = ExtCommandSpec {
+    name: "re_screen_stretch_menus",
+    legacy_name: "re_screen_stretch_menus",
+    kind: CommandValueKind::Bool,
+    help: "Apply aspect stretch to menus and UI panels",
+};
 
 /// Hold-to-show stroke console command name for the jump height indicator.
 pub const CMD_JUMP_HEIGHT_HOLD_NAME: &str = "+re_jump_height";
@@ -3587,6 +4392,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_HUD_LAST_NOTIFY,
     CMD_HUD_LAST_NOTIFY_OTHERS,
     CMD_HUD_LAST_NOTIFY_TEAM_ONLY,
+    CMD_HUD_LAST_NOTIFY_IGNORE_DUMMY,
     CMD_HUD_LAST_NOTIFY_TEXT,
     CMD_HUD_LAST_NOTIFY_SIZE,
     CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
@@ -3597,6 +4403,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_NOTIFY_LAST_ALIVE,
     CMD_NOTIFY_LAST_ALIVE_OTHERS,
     CMD_NOTIFY_LAST_ALIVE_TEAM_ONLY,
+    CMD_NOTIFY_LAST_ALIVE_IGNORE_DUMMY,
     CMD_FLOATING_CHAT,
     CMD_FLOATING_CHAT_SELF,
     CMD_FLOATING_CHAT_REPLACE_EMOTE,
@@ -3617,6 +4424,7 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_NAMEPLATE_MENU_ICON,
     CMD_HIDE_MENU_STATUS,
     CMD_HIDE_CHAT_STATUS,
+    CMD_HIDE_CHAT_STATUS_COMMANDS_ONLY,
     CMD_MENU_TEE_CURSOR,
     CMD_MENU_ANIM_HOVER,
     CMD_MENU_ANIM_SETTINGS,
@@ -3735,6 +4543,8 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_SMOOTH_SPEC_TRANSITION_SMOOTHNESS,
     CMD_SMOOTH_DEATH_TRANSITION,
     CMD_SMOOTH_DEATH_TRANSITION_SMOOTHNESS,
+    CMD_SMOOTH_DUMMY_TRANSITION,
+    CMD_SMOOTH_DUMMY_TRANSITION_SMOOTHNESS,
     CMD_CHAT_DRAFT_RESET_SECS,
     CMD_CHAT_DRAFT_SAVED_NOTIFY,
     CMD_CHAT_DRAFT_RESET_NOTIFY,
@@ -3773,6 +4583,101 @@ pub const EXTENTED_COMMANDS: &[ExtCommandSpec] = &[
     CMD_AUTO_VOTE_FAR_TIME,
     CMD_AUTO_VOTE_FAR_TAG,
     CMD_AUTO_VOTE_FAR_TEXT,
+    CMD_NAMEPLATE_GRADIENT,
+    CMD_NAMEPLATE_GRADIENT_CLAN,
+    CMD_NAMEPLATE_GRADIENT_MODE,
+    CMD_NAMEPLATE_GRADIENT_TARGET,
+    CMD_NAMEPLATE_GRADIENT_ANIMATE_SPEED,
+    CMD_NAMEPLATE_GRADIENT_COLOR_COUNT,
+    CMD_NAMEPLATE_GRADIENT_COLOR1,
+    CMD_NAMEPLATE_GRADIENT_COLOR2,
+    CMD_NAMEPLATE_GRADIENT_COLOR3,
+    CMD_NAMEPLATE_GRADIENT_COLOR4,
+    CMD_PARTICLES_3D,
+    CMD_PARTICLES_3D_ONLY_ENTITIES,
+    CMD_PARTICLES_3D_IN_MENU,
+    CMD_PARTICLES_3D_TYPE,
+    CMD_PARTICLES_3D_DENSITY,
+    CMD_PARTICLES_3D_SIZE_MAX,
+    CMD_PARTICLES_3D_SPEED,
+    CMD_PARTICLES_3D_DEPTH,
+    CMD_PARTICLES_3D_ALPHA,
+    CMD_PARTICLES_3D_PUSH_RADIUS,
+    CMD_PARTICLES_3D_PUSH_STRENGTH,
+    CMD_PARTICLES_3D_COLLIDE,
+    CMD_PARTICLES_3D_VIEW_MARGIN,
+    CMD_PARTICLES_3D_COLOR_MODE,
+    CMD_PARTICLES_3D_COLOR,
+    CMD_PARTICLES_3D_GLOW,
+    CMD_PARTICLES_3D_TARGET,
+    CMD_PARTICLES_3D_CURSOR_PHYSICS,
+    CMD_LASER_GLOW,
+    CMD_LASER_GLOW_POWER,
+    CMD_LASER_GLOW_MODE,
+    CMD_LASER_GLOW_COLOR,
+    CMD_SHOTGUN_GLOW,
+    CMD_SHOTGUN_GLOW_POWER,
+    CMD_SHOTGUN_GLOW_MODE,
+    CMD_SHOTGUN_GLOW_COLOR,
+    CMD_MOTION_BLUR,
+    CMD_MOTION_BLUR_STRENGTH,
+    CMD_COLOR_CORRECTION,
+    CMD_COLOR_PRESET,
+    CMD_COLOR_PRESET_STRENGTH,
+    CMD_COLOR_BRIGHTNESS,
+    CMD_COLOR_CONTRAST,
+    CMD_COLOR_SATURATION,
+    CMD_COLOR_VIBRANCE,
+    CMD_COLOR_TEMPERATURE,
+    CMD_COLOR_TINT,
+    CMD_COLOR_GAMMA,
+    CMD_COLOR_ADAPTIVE,
+    CMD_COLOR_ADAPTIVE_STRENGTH,
+    CMD_CVD_ENABLED,
+    CMD_CVD_PROTANOMALY,
+    CMD_CVD_PROTANOMALY_SEV,
+    CMD_CVD_DEUTERANOMALY,
+    CMD_CVD_DEUTERANOMALY_SEV,
+    CMD_CVD_TRITANOMALY,
+    CMD_CVD_TRITANOMALY_SEV,
+    CMD_CVD_PROTANOPIA,
+    CMD_CVD_PROTANOPIA_SEV,
+    CMD_CVD_DEUTERANOPIA,
+    CMD_CVD_DEUTERANOPIA_SEV,
+    CMD_CVD_TRITANOPIA,
+    CMD_CVD_TRITANOPIA_SEV,
+    CMD_CVD_ROD_MONO,
+    CMD_CVD_ROD_MONO_SEV,
+    CMD_CVD_BCM,
+    CMD_CVD_BCM_SEV,
+    CMD_CVD_VERRIEST1,
+    CMD_CVD_VERRIEST1_SEV,
+    CMD_CVD_VERRIEST2,
+    CMD_CVD_VERRIEST2_SEV,
+    CMD_CVD_VERRIEST3,
+    CMD_CVD_VERRIEST3_SEV,
+    CMD_PISTOL_RECOIL,
+    CMD_PISTOL_RECOIL_STRENGTH,
+    CMD_PISTOL_SMOKE,
+    CMD_PISTOL_CASINGS,
+    CMD_TEE_ELASTIC,
+    CMD_TEE_ELASTIC_STRENGTH,
+    CMD_JUMP_SHOCKWAVE,
+    CMD_JUMP_SHOCKWAVE_OTHERS,
+    CMD_JUMP_SHOCKWAVE_RADIUS,
+    CMD_JUMP_SHOCKWAVE_STRENGTH,
+    CMD_HOOK_GLOW,
+    CMD_HOOK_GLOW_TARGET,
+    CMD_HOOK_GLOW_COLOR_MODE,
+    CMD_HOOK_GLOW_COLOR,
+    CMD_HOOK_GLOW_RAINBOW_SPEED,
+    CMD_HOOK_GLOW_THICKNESS,
+    CMD_HOOK_GLOW_INTENSITY,
+    CMD_SCREEN_STRETCH,
+    CMD_SCREEN_STRETCH_RATIO,
+    CMD_SCREEN_STRETCH_WORLD,
+    CMD_SCREEN_STRETCH_HUD,
+    CMD_SCREEN_STRETCH_MENUS,
 ];
 
 #[cfg(test)]

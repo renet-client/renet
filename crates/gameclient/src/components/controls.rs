@@ -418,13 +418,30 @@ impl Controls {
         let gores_settings = (&ctx.gs.extented).into();
         let gores_env = gores::input_env(ctx, !chat_active && !menus_active);
         let dummy_input = &mut ctx.gs.dummy_input;
+        let chat_text = if chat_active
+            && ctx.gs.extented.hide_chat_status != 0
+            && ctx.gs.extented.hide_chat_status_commands_only != 0
+        {
+            ctx.comps
+                .chat()
+                .as_any()
+                .downcast_ref::<crate::components::chat::Chat>()
+                .map_or(String::new(), |c| c.raw_input_string())
+        } else {
+            String::new()
+        };
+        let hide_chat_status = renet_extented::should_hide_chat_status(
+            ctx.gs.extented.hide_chat_status != 0,
+            ctx.gs.extented.hide_chat_status_commands_only != 0,
+            &chat_text,
+        );
         let (size, fire) = self.snap_input_with_gores(
             &cfg,
             d,
             SnapInputEnv {
                 chat_active,
                 menus_active,
-                hide_chat_status: ctx.gs.extented.hide_chat_status != 0,
+                hide_chat_status,
                 hide_menu_status: ctx.gs.extented.hide_menu_status != 0,
                 scoreboard_active,
                 cam_spec,
@@ -1000,7 +1017,9 @@ impl Component for Controls {
             factor *= ctx.comps.camera().zoom;
         }
 
-        self.mouse_pos[d] += Vec2::new(x, y) * factor;
+        let raw_aspect = ctx.media.graphics.borrow().raw_screen_aspect();
+        let dx = renet_extented::stretch_mouse_dx(&ctx.gs.extented, x, raw_aspect);
+        self.mouse_pos[d] += Vec2::new(dx, y) * factor;
         self.mouse_input_type[d] = MouseInputType::Relative;
         self.clamp_mouse_pos_ctx(ctx);
         true

@@ -143,6 +143,9 @@ pub trait Backend {
     fn display_cutout_insets(&mut self) -> (i32, i32);
     fn notify_window(&mut self);
     fn notify_desktop(&mut self, _title: &str, _message: &str) {}
+    fn set_motion_blur(&mut self, _enabled: bool, _strength: i32) {}
+    fn set_color_lut(&mut self, _enabled: bool, _version: u64, _lut_rgba: &[u8]) {}
+    fn set_shockwaves(&mut self, _aspect: f32, _waves: &[[f32; 4]]) {}
     fn is_screen_keyboard_shown(&mut self) -> bool;
 
     fn window_destroy_ntf(&mut self, window_id: u32);

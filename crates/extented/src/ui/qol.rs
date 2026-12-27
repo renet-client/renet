@@ -28,7 +28,7 @@ use crate::commands::{
     CMD_CHAT_TRANSLATE_LIBRE_URL, CMD_CHAT_TRANSLATE_PROVIDER, CMD_CHAT_TRANSLATE_TARGET,
     CMD_CLOSE_CHAT_ON_MOVE, CMD_CLOSE_CHAT_ON_MOVE_ONLY_FROZEN, CMD_CLOSE_MENU_ON_MOVE,
     CMD_CLOSE_MENU_ON_MOVE_ONLY_FROZEN, CMD_FREEZE_KILL, CMD_FREEZE_KILL_ON_GROUND,
-    CMD_HIDE_CHAT_STATUS, CMD_HIDE_JOIN_MOTD,
+    CMD_HIDE_CHAT_STATUS, CMD_HIDE_CHAT_STATUS_COMMANDS_ONLY, CMD_HIDE_JOIN_MOTD,
     CMD_SCOREBOARD_ALWAYS_CURSOR, CMD_SCOREBOARD_SHOW_MUTED, CMD_UNPAUSE_ON_MOVE,
     CMD_UNPAUSE_ON_MOVE_ONLY_FROZEN,
 };
@@ -254,6 +254,7 @@ fn render_misc_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let rows = 10
+        + usize::from(cfg.hide_chat_status != 0)
         + usize::from(cfg.unpause_on_move != 0)
         + usize::from(cfg.close_chat_on_move != 0)
         + usize::from(cfg.close_menu_on_move != 0)
@@ -326,6 +327,19 @@ fn render_misc_box(
         ROW_HEIGHT,
         &CMD_HIDE_CHAT_STATUS,
     );
+    if cfg.hide_chat_status != 0 {
+        let sub_row = next_row(&mut box_area).v_split_left(14.0).1;
+        changed |= ext_checkbox(
+            ui,
+            host,
+            state.hide_chat_status_commands_only_id,
+            &host.localize("Only when typing /c or /w"),
+            &mut cfg.hide_chat_status_commands_only,
+            &sub_row,
+            ROW_HEIGHT,
+            &CMD_HIDE_CHAT_STATUS_COMMANDS_ONLY,
+        );
+    }
 
     let unpause_row = next_row(&mut box_area);
     changed |= ext_checkbox(

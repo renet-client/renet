@@ -569,6 +569,38 @@ impl Items {
         ty: i32,
     ) {
         let len = distance(pos, from);
+        if ty == LASERTYPE_RIFLE || ty == LASERTYPE_SHOTGUN {
+            let col = &ctx.gs.collision;
+            let is_shotgun = ty == LASERTYPE_SHOTGUN;
+            let tune_zone = if ctx.client.state() == ClientState::Online
+                && ctx.gs.game_world.world_config.use_tune_zones
+            {
+                col.is_tune(col.get_map_index(from))
+            } else {
+                0
+            };
+            let bounce_delay = Self::tuning(ctx, tune_zone).laser_bounce_delay.get();
+            let tick_speed = ctx.client.game_tick_speed() as f32;
+            let global_time = ctx.client.global_time();
+            let splats = &ctx.gs.particles_skin.sprite_particle_splat;
+            if renet_extented::render_custom_weapon_laser(
+                gfx,
+                from,
+                pos,
+                outer_color,
+                inner_color,
+                ticks_body,
+                ticks_head,
+                is_shotgun,
+                bounce_delay,
+                tick_speed,
+                global_time,
+                    splats,
+                &ctx.gs.extented,
+            ) {
+                return;
+            }
+        }
 
         if len > 0.0 {
             if ty == LASERTYPE_DRAGGER {
@@ -1103,6 +1135,58 @@ impl Component for Items {
 
         self.render_flags(ctx);
 
+        let show_world_3d = ctx.gs.extented.particles_3d != 0
+            && (ctx.gs.extented.particles_3d_only_entities == 0
+                || ctx.config().cl_overlay_entities != 0);
+        if show_world_3d {
+            let map_w = ctx.gs.collision.width() as f32 * 32.0;
+            let map_h = ctx.gs.collision.height() as f32 * 32.0;
+            let (center, zoom) = {
+                let cam = ctx.comps.camera();
+                (cam.center, cam.zoom)
+            };
+            let target_mode = ctx.gs.extented.particles_3d_target;
+            let want_tee = target_mode == renet_extented::PARTICLE_3D_TARGET_TEE
+                || target_mode == renet_extented::PARTICLE_3D_TARGET_BOTH;
+            let want_cursor = ctx.gs.extented.particles_3d_cursor_physics != 0
+                && (target_mode == renet_extented::PARTICLE_3D_TARGET_CURSOR
+                    || target_mode == renet_extented::PARTICLE_3D_TARGET_BOTH);
+            let tee_pos = if want_tee && ctx.gs.snap.local_character().is_some() {
+                Some(ctx.gs.local_character_pos)
+            } else {
+                None
+            };
+            let dt = ctx.client.render_frame_time();
+            let ext = ctx.gs.extented.clone();
+            let aspect = ctx.media.graphics.borrow().screen_aspect();
+            let cursor_pos = if want_cursor {
+                in_game_cursor_world_pos(ctx, center, zoom, aspect)
+            } else {
+                None
+            };
+            let mut gfx = ctx.media.graphics.borrow_mut();
+            let screen_r = gfx.screen();
+            let screen_rect = renet_ui::UiRect::new(
+                screen_r.top_left.x,
+                screen_r.top_left.y,
+                screen_r.bottom_right.x - screen_r.top_left.x,
+                screen_r.bottom_right.y - screen_r.top_left.y,
+            );
+            let bounds = renet_ui::UiRect::new(0.0, 0.0, map_w, map_h);
+            ctx.gs.particles_3d.world.update_and_render(
+                &mut gfx,
+                dt,
+                bounds,
+                screen_rect,
+                center,
+                tee_pos,
+                cursor_pos,
+                &ext,
+            );
+        } else {
+            ctx.gs.particles_3d.world.reset();
+        }
+
         let mut gfx = ctx.media.graphics.borrow_mut();
         gfx.quads_set_rotation(0.0);
         gfx.set_color_rgba(1.0, 1.0, 1.0, 1.0);
@@ -1195,4 +1279,41 @@ fn find_match(
         config: &gc,
     };
     gs.game_world.find_match(&wctx, id, obj.net_obj())
+}
+
+fn in_game_cursor_world_pos(
+    ctx: &mut Ctx<'_>,
+    center: Vec2,
+    zoom: f32,
+    aspect: f32,
+) -> Option<Vec2> {
+    if ctx.client.state() != ClientState::DemoPlayback && ctx.gs.snap.local_character_id.is_some()
+    {
+        let dummy = ctx.dummy();
+        let target_pos = ctx.comps.controls().target_pos[dummy];
+        return Some(center + (target_pos - center) * zoom);
+    }
+    if ctx.config().cl_spec_cursor == 0 || !ctx.gs.cursor_info.is_available() {
+        return None;
+    }
+    let render_spec = (ctx.gs.snap.spec_info.active
+        && ctx.gs.snap.spec_info.spectator_id != SPEC_FREEVIEW)
+        || ctx.client.state() == ClientState::DemoPlayback;
+    if !render_spec {
+        return None;
+    }
+    let screen_1x = renet_graphics::screen::map_screen_to_world(
+        center.x, center.y, 100.0, 100.0, 100.0, 0.0, 0.0, aspect, 1.0,
+    );
+    let half_size = center - Vec2::new(screen_1x.top_left.x, screen_1x.top_left.y);
+    let world_target = Vec2::new(
+        ctx.gs.cursor_info.world_target().x,
+        ctx.gs.cursor_info.world_target().y,
+    );
+    let screen_pos = (world_target - center) / zoom;
+    let clamp_factor = 1.0f32
+        .max((screen_pos.x / half_size.x).abs())
+        .max((screen_pos.y / half_size.y).abs());
+    let unzoomed = screen_pos / clamp_factor + center;
+    Some(center + (unzoomed - center) * zoom)
 }

@@ -760,6 +760,17 @@ impl Ctx<'_> {
             self.run_pending();
         }
     }
+
+    /// Calls a hook with each component's identifier in [`RENDER_ORDER`].
+    pub fn for_all_with_id(
+        &mut self,
+        mut f: impl FnMut(ComponentId, &mut dyn Component, &mut Ctx<'_>),
+    ) {
+        for id in RENDER_ORDER {
+            self.with_component(id, |c, cx| f(id, c, cx));
+            self.run_pending();
+        }
+    }
 }
 
 /// Runs `f` with one interface slot taken out, e.g.

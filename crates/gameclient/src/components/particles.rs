@@ -486,7 +486,7 @@ mod tests {
             ..ExtentedConfig::default()
         };
         let mut tracker = HammerHitFxTracker::default();
-        for style in 0..=4 {
+        for style in 0..=5 {
             tracker.spawn(
                 Vec2::new(640.0, 360.0),
                 0.4,
@@ -495,9 +495,52 @@ mod tests {
                 style,
             );
         }
-        for _ in 0..12 {
+        for _ in 0..14 {
             tracker.step_and_render(&mut gfx, &cfg, 0.05, None);
         }
         assert_eq!(tracker.active_count(), 0);
+    }
+
+    #[test]
+    fn custom_tee_tail_styles_render_without_panicking() {
+        let mut gfx = Graphics::new(GfxConfig::default(), Box::new(NullBackend), None);
+        assert_eq!(gfx.init(), 0);
+        gfx.map_screen_to_size(1280.0, 720.0);
+
+        let pred_ticks = [-1; 200];
+        let pred_positions = [Vec2::new(0.0, 0.0); 200];
+        let mut pred_t = pred_ticks;
+        let mut pred_p = pred_positions;
+        for tick in 10..=24i32 {
+            let slot = tick as usize;
+            pred_t[slot] = tick;
+            pred_p[slot] = Vec2::new(tick as f32 * 22.0, 360.0 + (tick as f32).sin() * 14.0);
+        }
+
+        let input = renet_extented::TeeTailInput {
+            client_id: 0,
+            active: true,
+            use_pred_history: true,
+            game_tick: 24,
+            pred_tick: 24,
+            intra_tick: 0.25,
+            pred_intra_tick: 0.25,
+            render_pos: Vec2::new(24.0 * 22.0, 360.0),
+            pred_ticks: &pred_t,
+            pred_positions: &pred_p,
+            tee_color: renet_graphics::ColorRgba::new(0.5, 0.85, 1.0, 1.0),
+            alpha_mul: 1.0,
+        };
+
+        for style in 0..=6 {
+            let mut tracker = renet_extented::TeeTailTracker::default();
+            let cfg = ExtentedConfig {
+                tee_tail: 1,
+                tee_tail_style: style,
+                tee_tail_length: 14,
+                ..ExtentedConfig::default()
+            };
+            tracker.render_for_client(&mut gfx, &cfg, &input);
+        }
     }
 }

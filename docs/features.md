@@ -22,7 +22,7 @@ All extended settings are available in **Settings → Extented** and organized i
 
 Replaces the standard hammer hit effect with custom animated effects:
 
-- Choose from 5 visual styles: **Shockwave Nova**, **Magic Circle**, **Particle Burst**, **Blackhole Implosion**, and **Directional Slash** (aligned to the strike direction).
+- Choose from 6 visual styles: **Shockwave Nova**, **Magic Circle**, **Particle Burst**, **Blackhole Implosion**, **Directional Slash** (aligned to the strike direction), and **New Year** (scattering vector snowflakes and frost sparkles).
 - Pick the effect color from your tee color, the hit player's color, or a custom color.
 - Adjust the effect size (`50%` to `200%`).
 
@@ -78,6 +78,7 @@ Locally conceals your player identity on screen without changing data sent to th
 - **Smooth freeview camera**: applies smooth easing to freeview spectator/demo camera movement with configurable **Freeview smoothness**.
 - **Smooth spectator target transition**: smoothly glides the camera (and zoom) without abrupt snaps when switching spectator targets, toggling between freeview, player-follow, and multi-view modes, or entering and exiting spectate mode, with an adjustable **Transition smoothness** slider.
 - **Smooth camera on death**: holds the camera at your death position while dead and smoothly glides to your respawn point when you respawn, with an adjustable **Death transition smoothness** slider.
+- **Smooth dummy switch**: smoothly glides the camera when switching between your main tee and dummy, with an adjustable **Dummy transition smoothness** slider.
 - **Smooth zoom**: smoothly eases camera zoom transitions toward each zoom step without shrinking the step size, with an adjustable **Zoom smoothness** slider.
 - **Instant zoom reverse**: snaps zoom velocity cleanly when reversing zoom direction.
 
@@ -101,7 +102,7 @@ Displays incoming chat mentions and whispers as compact stacked on-screen bubble
 ### HUD
 
 - **Weapon bar switch animation**: animates the HUD weapon bar with smooth spring scaling, bounce on switching active weapons, fade transitions, and horizontal sliding on pickup or drop (**Off**, **Reduced**, or **Full**).
-- **Notify when last alive**: displays a rounded HUD bubble when only one unfrozen player remains in your team (defaulting to centered below the race timer, or in the timer's place when the timer is hidden). Configure **If another player is unfrozen** (enabled by default), **Only in team**, custom **Text**, **Font size**, **Text color**, **Background color** and **Background opacity**, plus **Horizontal offset** and **Vertical offset**.
+- **Notify when last alive**: displays a rounded HUD bubble when only one unfrozen player remains in your team (defaulting to centered below the race timer, or in the timer's place when the timer is hidden). Configure **If another player is unfrozen** (enabled by default), **Only in team**, **Ignore dummy** (excludes your connected dummy from team counts so playing alone with your dummy never triggers it), custom **Text**, **Font size**, **Text color**, **Background color** and **Background opacity**, plus **Horizontal offset** and **Vertical offset**.
 
 ### Emote wheel
 
@@ -160,7 +161,7 @@ Applies animated color effects to **Tees**, **Weapons**, **Hook**, and optionall
 
 Draws smooth motion trails behind your tee (and optionally **Other players**):
 
-- Choose from 5 trail styles: **Simple**, **Sparkle pixels** (with density, particle size, spread, and twinkle speed controls), **Neon glow**, **Helix** (`2–4` strands), and **Plasma orbs**.
+- Choose from 7 trail styles: **Simple**, **Sparkle pixels**, **Neon glow**, **Helix** (`2–4` strands), **Plasma orbs**, **New Year** (leaving spinning vector snowflakes along your path), and **Constellation** (animating twinkling stars connected by glowing constellation lines), with density, particle size, spread, and animation speed controls on particle styles.
 - Color the trail using a **Solid** custom color, **Tee color**, **RGB**, or **Speed**-based coloring.
 - Customize trail width, length, opacity, **Fade**, and **Taper**.
 
@@ -179,6 +180,87 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - Configure separate colors for **Alive**, **Freeze**, and **Saving** states, plus indicator size, opacity, and distance-based offset scaling.
 - Optional **Smooth animations**, **Indicator trail**, and **Event reactions** (pulses when players unfreeze, get hit, or are saving).
 
+### Gradient
+
+Applies smooth animated color gradients to player nicknames and clan tags across nameplates, the scoreboard, and HUD indicators (flag carriers, top ranks, and spectator targets):
+
+- **Nickname gradient** and **Clan gradient** toggles, plus **Target** (**Own**, **Others**, or **All**).
+- Choose from 3 **Mode** options: **Skin** (uses tee body and feet colors), **Custom** (pick 2–4 custom colors with **Color count**), or **Rainbow**.
+- Adjust **Animate speed** (`0–100%`, or `0%` for a static gradient).
+
+### 3D Particles
+
+Renders floating 3D wireframe particles in the game world and optionally in menus:
+
+- Choose **Particle type**: **Cube**, **Heart**, **Snowflake**, or **Mixed**.
+- Choose **Color mode** (**Custom** or **Random**), customize **Color**, and toggle **Glow**.
+- Adjust **Size**, **Speed**, **Depth**, **Density**, **Opacity**, **Push radius**, and **Push strength**, plus toggle **Particles collide**.
+- Choose **In-game reaction** (**Tee**, **Cursor**, **Tee & Cursor**, or **Off**) to control what physically pushes particles in the game world, and toggle **Cursor physics** to enable or disable pushing particles with the cursor across both menus and the game world.
+- Toggle **Only when entities are shown** (enabled by default so world particles appear when entity overlays are active) and **Show in menu**.
+
+### Weapon Lasers
+
+Replaces standard Rifle Laser and Shotgun laser beams with stylized animated beams, rings, and impact effects:
+
+- Enable and configure **Laser** and **Shotgun** independently, with a live preview in **Settings → Extented → Visuals**.
+- For each weapon, choose **Mode** (**Classic**, **Prism**, **Pulse**, or **Crystal**), adjust **Power** (`0–100%`), and customize beam **Color**.
+
+### Motion Blur
+
+Applies an adjustable screen-space persistence trail to fast camera and world motion on both OpenGL and Vulkan renderers:
+
+- Toggle **Enable** and adjust **Blur strength** (`0–95%`, defaulting to `10%`).
+
+### Color correction
+
+Applies real-time full-screen color grading across both OpenGL and Vulkan renderers:
+
+- Choose a **Preset** (**Standard**, **Night**, **Cinema**, **Monochrome**, **Noir**, **High Contrast**, **Vibrant**, **Gloomy**, **Warm**, **Cool**, or **Manual**) and adjust **Intensity** (`0–100%`).
+- When **Manual** is selected, fine-tune **Brightness**, **Contrast**, **Saturation**, **Vibrance**, **Temperature**, **Tint**, and **Gamma** individually.
+- Enable **Adaptive time-of-day colors** with adjustable **Adaptive strength** (`0–100%`) to shift warmth and brightness subtly throughout the day based on your local system clock.
+
+### Color blindness
+
+Compensates screen colors so players with color vision deficiencies can distinguish elements closer to the original palette, supporting multiple simultaneous conditions with individual **Degree** (`10–100%`) sliders:
+
+- **Anomalous trichromacy**: **Protanomaly**, **Deuteranomaly**, and **Tritanomaly** (cone-contrast opponent redistribution).
+- **Dichromacy**: **Protanopia**, **Deuteranopia**, and **Tritanopia** (Daltonization error projection onto remaining sensitive cones, plus red luminance separation for protanopia).
+- **Monochromacy**: **Rod monochromacy** (red-luminance restoration, hue-contrast encoding, and glare peak limiting) and **Blue cone monochromacy** (S-cone/rod opponent contrast boosting and glare peak limiting).
+- **Acquired deficiencies**: **Verriest I** (red-green plus scotopic compensation), **Verriest II** (red-green compensation with preserved luminosity curve), and **Verriest III** (blue-yellow S-cone compensation with optical yellowing correction).
+
+### Pistol FX
+
+- **Pistol recoil**: adds punchy pistol kickback and upward barrel flip recoil when firing the pistol with an adjustable **Recoil strength** slider (`25–250%`).
+- **Muzzle smoke**: emits wispy smoke puffs from the pistol barrel on each shot.
+- **Shell casings**: ejects spinning brass shell casings that tumble with gravity and bounce lightly off solid tiles.
+
+### Elastic tee on hit
+
+Deforms tees with a short spring squash-and-stretch wobble when hit by a hammer:
+
+- Configure **Elasticity** (`20–200%`) to control how strongly the tee compresses and rebounds.
+
+### Jump shockwave
+
+Renders a translucent refractive shockwave ripple when jumping from the ground that expands and blurs space across roughly two tiles:
+
+- Toggle **Other players** to show jump shockwaves for other tees in addition to your own.
+- Adjust **Wave radius (0.1 tiles)** (`1.0–4.5` tiles) and **Distortion strength** (`10–200%`).
+
+### Hook glow
+
+Renders a luminous multi-layer glow along active hook chains and highlights the hook head texture:
+
+- Switch **Show for** between **Own** and **All** hooks.
+- Choose **Color mode** (**Solid**, **Tee color**, **RGB**, or **Speed**) matching tee trails, with custom **Glow color** or **RGB speed** controls plus **Thickness** (default `3`) and **Glow intensity** (default `70%`) sliders.
+
+### Screen stretch
+
+Stretches the viewport aspect ratio while keeping your native display resolution and crisp pixel clarity intact (explained in the section's `?` help popup):
+
+- Choose an **Aspect ratio** preset (**Off**, **16:9**, **16:10**, **4:3**, **5:4**, **21:9**, **1:1**, or **Custom** with a **Custom ratio** slider).
+- Independently toggle **Apply to world** (checked by default), **Apply to HUD**, and **Apply to menus**.
+
 ## QoL
 
 ### Misc
@@ -186,7 +268,7 @@ Draws directional markers (circles or mini tees) around your camera/player point
 - **Hide join info**: hides the automatic MOTD popup when joining a server (you can still view server info from the menu).
 - **Always show cursor in TAB**: automatically unlocks the cursor whenever you open the scoreboard.
 - **Select hammer on connect**: automatically switches to Hammer when connecting to a server.
-- **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active.
+- **Hide my chatting status**: hides your outgoing chatting status flag from other players while keeping local chat input controls active, with an optional **Only when typing /c or /w** sub-option to keep your normal chatting status visible until `/c` or `/w` is entered in the chat input line.
 - **Unpause/unspec on position change**: automatically leaves pause or spectator mode when your tee's server coordinates change (for example, when pushed or moved by others), with an optional **Only if player is frozen** filter.
 - **Close chat on position change**: automatically closes open chat input (preserving drafts if **Save chat draft** is enabled) when your tee's server coordinates shift, with an optional **Only if player is frozen** filter.
 - **Close pause menu on position change**: automatically closes the in-game pause menu when your tee's server coordinates shift, with an optional **Only if player is frozen** filter.
@@ -239,7 +321,7 @@ Displays animated toast notifications in the top-right corner while connected to
   - **Friend died**: sends separate friend-death notifications and hides friends' deaths from the default top-right kill feed (and from **Death & kill messages** so you never get duplicate notifications when both are enabled). When turned off, friends' deaths behave like normal players.
   - **Tee movement while paused**: notifies you when you press **Left**, **Right**, or **Jump** while locally paused or spectating (with a configurable hold threshold defaulting to `500 ms`, repeating every 2 seconds during continuous movement).
   - **Tee moved while paused/spec**: records your tee's position when entering pause or spectate and notifies you whenever external forces (such as another player pushing or hooking your tee) move it to new coordinates, updating the saved position after each move so repeated pushes continue notifying.
-  - **Last alive in team**: notifies you once whenever only one unfrozen player remains in your team, with **If another player is unfrozen** (enabled by default) and **Only in team** filters.
+  - **Last alive in team**: notifies you once whenever only one unfrozen player remains in your team, with **If another player is unfrozen** (enabled by default), **Only in team**, and **Ignore dummy** (excludes your connected dummy so solo play with your dummy never notifies) filters.
 - **Appearance & effects**: toggle icons and tee previews on or off, pick an animation style (**Slide & fade**, **Fade**, **Pop & slide**, or **Off**), toggle the colored category **Accent bar** (**Left** / **Right**) and lifetime **Progress bar** (**Top** / **Bottom**), and customize notification **Duration**, **Max visible**, **Width**, **Font size**, **Corner rounding**, **Vertical offset**, **Gap**, **Background color** / opacity, and **Text color** / opacity.
 
 ### Info panel

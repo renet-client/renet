@@ -7,12 +7,15 @@ use renet_engine::storage::{IOFLAG_WRITE, Storage, TYPE_ALL, TYPE_SAVE};
 use crate::commands::EXTENTED_COMMANDS;
 use crate::features::{
     DEFAULT_AUTO_REPLY_MUTED_TEXT, DEFAULT_AUTO_REPLY_TABBED_TEXT, DEFAULT_AUTO_VOTE_FAR_TEXT,
-    DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR,
-    DEFAULT_INFO_PANEL_LABEL_COLOR, DEFAULT_INFO_PANEL_ORDER, DEFAULT_INFO_PANEL_TEXT_COLOR,
-    DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT,
-    DEFAULT_LAST_NOTIFY_TEXT_COLOR, DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_NOTIFY_BG_COLOR,
-    DEFAULT_NOTIFY_TEXT_COLOR, DEFAULT_PET_SKIN, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET,
-    MAX_PROFILES, ProfileEntry, normalize_info_panel_order, parse_profile_entry,
+    DEFAULT_GRADIENT_COLOR1, DEFAULT_GRADIENT_COLOR2, DEFAULT_GRADIENT_COLOR3,
+    DEFAULT_GRADIENT_COLOR4, DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_INFO_PANEL_ACCENT_COLOR,
+    DEFAULT_INFO_PANEL_BG_COLOR, DEFAULT_INFO_PANEL_LABEL_COLOR, DEFAULT_INFO_PANEL_ORDER,
+    DEFAULT_INFO_PANEL_TEXT_COLOR, DEFAULT_JUMP_HEIGHT_COLOR, DEFAULT_LASER_GLOW_COLOR,
+    DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,
+    DEFAULT_LIBRE_TRANSLATE_URL, DEFAULT_MOTION_BLUR_STRENGTH, DEFAULT_NOTIFY_BG_COLOR,
+    DEFAULT_NOTIFY_TEXT_COLOR, DEFAULT_PARTICLES_3D_COLOR, DEFAULT_PET_SKIN,
+    DEFAULT_SHOTGUN_GLOW_COLOR, DEFAULT_TRANSLATE_CMD, DEFAULT_TRANSLATE_TARGET, MAX_PROFILES,
+    ProfileEntry, normalize_info_panel_order, parse_profile_entry,
 };
 
 pub const EXTENTED_CONFIG_FILE: &str = "settings_extented.cfg";
@@ -321,6 +324,7 @@ pub struct ExtentedConfig {
     pub hud_last_notify: i32,
     pub hud_last_notify_others: i32,
     pub hud_last_notify_team_only: i32,
+    pub hud_last_notify_ignore_dummy: i32,
     pub hud_last_notify_text: String,
     pub hud_last_notify_size: i32,
     pub hud_last_notify_text_color: u32,
@@ -331,6 +335,7 @@ pub struct ExtentedConfig {
     pub notify_last_alive: i32,
     pub notify_last_alive_others: i32,
     pub notify_last_alive_team_only: i32,
+    pub notify_last_alive_ignore_dummy: i32,
     pub floating_chat: i32,
     pub floating_chat_self: i32,
     pub floating_chat_replace_emote: i32,
@@ -351,6 +356,7 @@ pub struct ExtentedConfig {
     pub nameplate_menu_icon: i32,
     pub hide_menu_status: i32,
     pub hide_chat_status: i32,
+    pub hide_chat_status_commands_only: i32,
     pub menu_tee_cursor: i32,
     pub menu_anim_hover: i32,
     pub menu_anim_settings: i32,
@@ -383,6 +389,8 @@ pub struct ExtentedConfig {
     pub smooth_spec_transition_smoothness: i32,
     pub smooth_death_transition: i32,
     pub smooth_death_transition_smoothness: i32,
+    pub smooth_dummy_transition: i32,
+    pub smooth_dummy_transition_smoothness: i32,
     pub smooth_zoom: i32,
     pub smooth_zoom_smoothness: i32,
     pub zoom_instant_reverse: i32,
@@ -506,6 +514,101 @@ pub struct ExtentedConfig {
     pub auto_vote_far_time: i32,
     pub auto_vote_far_tag: i32,
     pub auto_vote_far_text: String,
+    pub nameplate_gradient: i32,
+    pub nameplate_gradient_clan: i32,
+    pub nameplate_gradient_mode: i32,
+    pub nameplate_gradient_target: i32,
+    pub nameplate_gradient_animate_speed: i32,
+    pub nameplate_gradient_color_count: i32,
+    pub nameplate_gradient_color1: u32,
+    pub nameplate_gradient_color2: u32,
+    pub nameplate_gradient_color3: u32,
+    pub nameplate_gradient_color4: u32,
+    pub particles_3d: i32,
+    pub particles_3d_only_entities: i32,
+    pub particles_3d_in_menu: i32,
+    pub particles_3d_type: i32,
+    pub particles_3d_density: i32,
+    pub particles_3d_size_max: i32,
+    pub particles_3d_speed: i32,
+    pub particles_3d_depth: i32,
+    pub particles_3d_alpha: i32,
+    pub particles_3d_push_radius: i32,
+    pub particles_3d_push_strength: i32,
+    pub particles_3d_collide: i32,
+    pub particles_3d_view_margin: i32,
+    pub particles_3d_color_mode: i32,
+    pub particles_3d_color: u32,
+    pub particles_3d_glow: i32,
+    pub particles_3d_target: i32,
+    pub particles_3d_cursor_physics: i32,
+    pub laser_glow: i32,
+    pub laser_glow_power: i32,
+    pub laser_glow_mode: i32,
+    pub laser_glow_color: u32,
+    pub shotgun_glow: i32,
+    pub shotgun_glow_power: i32,
+    pub shotgun_glow_mode: i32,
+    pub shotgun_glow_color: u32,
+    pub motion_blur: i32,
+    pub motion_blur_strength: i32,
+    pub color_correction: i32,
+    pub color_preset: i32,
+    pub color_preset_strength: i32,
+    pub color_brightness: i32,
+    pub color_contrast: i32,
+    pub color_saturation: i32,
+    pub color_vibrance: i32,
+    pub color_temperature: i32,
+    pub color_tint: i32,
+    pub color_gamma: i32,
+    pub color_adaptive: i32,
+    pub color_adaptive_strength: i32,
+    pub cvd_enabled: i32,
+    pub cvd_protanomaly: i32,
+    pub cvd_protanomaly_sev: i32,
+    pub cvd_deuteranomaly: i32,
+    pub cvd_deuteranomaly_sev: i32,
+    pub cvd_tritanomaly: i32,
+    pub cvd_tritanomaly_sev: i32,
+    pub cvd_protanopia: i32,
+    pub cvd_protanopia_sev: i32,
+    pub cvd_deuteranopia: i32,
+    pub cvd_deuteranopia_sev: i32,
+    pub cvd_tritanopia: i32,
+    pub cvd_tritanopia_sev: i32,
+    pub cvd_rod_mono: i32,
+    pub cvd_rod_mono_sev: i32,
+    pub cvd_bcm: i32,
+    pub cvd_bcm_sev: i32,
+    pub cvd_verriest1: i32,
+    pub cvd_verriest1_sev: i32,
+    pub cvd_verriest2: i32,
+    pub cvd_verriest2_sev: i32,
+    pub cvd_verriest3: i32,
+    pub cvd_verriest3_sev: i32,
+    pub pistol_recoil: i32,
+    pub pistol_recoil_strength: i32,
+    pub pistol_smoke: i32,
+    pub pistol_casings: i32,
+    pub tee_elastic: i32,
+    pub tee_elastic_strength: i32,
+    pub jump_shockwave: i32,
+    pub jump_shockwave_others: i32,
+    pub jump_shockwave_radius: i32,
+    pub jump_shockwave_strength: i32,
+    pub hook_glow: i32,
+    pub hook_glow_target: i32,
+    pub hook_glow_color_mode: i32,
+    pub hook_glow_color: u32,
+    pub hook_glow_rainbow_speed: i32,
+    pub hook_glow_thickness: i32,
+    pub hook_glow_intensity: i32,
+    pub screen_stretch: i32,
+    pub screen_stretch_ratio: i32,
+    pub screen_stretch_world: i32,
+    pub screen_stretch_hud: i32,
+    pub screen_stretch_menus: i32,
     pub extented_binds: Vec<(String, String)>,
 }
 
@@ -762,6 +865,7 @@ impl Default for ExtentedConfig {
             hud_last_notify: 0,
             hud_last_notify_others: 1,
             hud_last_notify_team_only: 0,
+            hud_last_notify_ignore_dummy: 0,
             hud_last_notify_text: DEFAULT_LAST_NOTIFY_TEXT.to_owned(),
             hud_last_notify_size: 8,
             hud_last_notify_text_color: DEFAULT_LAST_NOTIFY_TEXT_COLOR,
@@ -772,6 +876,7 @@ impl Default for ExtentedConfig {
             notify_last_alive: 0,
             notify_last_alive_others: 1,
             notify_last_alive_team_only: 0,
+            notify_last_alive_ignore_dummy: 0,
             floating_chat: 1,
             floating_chat_self: 1,
             floating_chat_replace_emote: 0,
@@ -792,6 +897,7 @@ impl Default for ExtentedConfig {
             nameplate_menu_icon: 0,
             hide_menu_status: 0,
             hide_chat_status: 0,
+            hide_chat_status_commands_only: 0,
             menu_tee_cursor: 0,
             menu_anim_hover: 0,
             menu_anim_settings: 0,
@@ -824,6 +930,8 @@ impl Default for ExtentedConfig {
             smooth_spec_transition_smoothness: 65,
             smooth_death_transition: 0,
             smooth_death_transition_smoothness: 50,
+            smooth_dummy_transition: 0,
+            smooth_dummy_transition_smoothness: 65,
             smooth_zoom: 0,
             smooth_zoom_smoothness: 80,
             zoom_instant_reverse: 1,
@@ -947,6 +1055,101 @@ impl Default for ExtentedConfig {
             auto_vote_far_time: 10,
             auto_vote_far_tag: 1,
             auto_vote_far_text: DEFAULT_AUTO_VOTE_FAR_TEXT.to_owned(),
+            nameplate_gradient: 0,
+            nameplate_gradient_clan: 0,
+            nameplate_gradient_mode: 0,
+            nameplate_gradient_target: 2,
+            nameplate_gradient_animate_speed: 35,
+            nameplate_gradient_color_count: 2,
+            nameplate_gradient_color1: DEFAULT_GRADIENT_COLOR1,
+            nameplate_gradient_color2: DEFAULT_GRADIENT_COLOR2,
+            nameplate_gradient_color3: DEFAULT_GRADIENT_COLOR3,
+            nameplate_gradient_color4: DEFAULT_GRADIENT_COLOR4,
+            particles_3d: 0,
+            particles_3d_only_entities: 1,
+            particles_3d_in_menu: 0,
+            particles_3d_type: 0,
+            particles_3d_density: 50,
+            particles_3d_size_max: 8,
+            particles_3d_speed: 18,
+            particles_3d_depth: 300,
+            particles_3d_alpha: 35,
+            particles_3d_push_radius: 120,
+            particles_3d_push_strength: 120,
+            particles_3d_collide: 1,
+            particles_3d_view_margin: 200,
+            particles_3d_color_mode: 0,
+            particles_3d_color: DEFAULT_PARTICLES_3D_COLOR,
+            particles_3d_glow: 0,
+            particles_3d_target: 2,
+            particles_3d_cursor_physics: 1,
+            laser_glow: 0,
+            laser_glow_power: 50,
+            laser_glow_mode: 0,
+            laser_glow_color: DEFAULT_LASER_GLOW_COLOR,
+            shotgun_glow: 0,
+            shotgun_glow_power: 50,
+            shotgun_glow_mode: 0,
+            shotgun_glow_color: DEFAULT_SHOTGUN_GLOW_COLOR,
+            motion_blur: 0,
+            motion_blur_strength: DEFAULT_MOTION_BLUR_STRENGTH,
+            color_correction: 0,
+            color_preset: 0,
+            color_preset_strength: 100,
+            color_brightness: 0,
+            color_contrast: 100,
+            color_saturation: 100,
+            color_vibrance: 0,
+            color_temperature: 0,
+            color_tint: 0,
+            color_gamma: 100,
+            color_adaptive: 0,
+            color_adaptive_strength: 80,
+            cvd_enabled: 0,
+            cvd_protanomaly: 0,
+            cvd_protanomaly_sev: 75,
+            cvd_deuteranomaly: 0,
+            cvd_deuteranomaly_sev: 75,
+            cvd_tritanomaly: 0,
+            cvd_tritanomaly_sev: 75,
+            cvd_protanopia: 0,
+            cvd_protanopia_sev: 100,
+            cvd_deuteranopia: 0,
+            cvd_deuteranopia_sev: 100,
+            cvd_tritanopia: 0,
+            cvd_tritanopia_sev: 100,
+            cvd_rod_mono: 0,
+            cvd_rod_mono_sev: 100,
+            cvd_bcm: 0,
+            cvd_bcm_sev: 100,
+            cvd_verriest1: 0,
+            cvd_verriest1_sev: 80,
+            cvd_verriest2: 0,
+            cvd_verriest2_sev: 80,
+            cvd_verriest3: 0,
+            cvd_verriest3_sev: 80,
+            pistol_recoil: 0,
+            pistol_recoil_strength: 100,
+            pistol_smoke: 0,
+            pistol_casings: 0,
+            tee_elastic: 0,
+            tee_elastic_strength: 100,
+            jump_shockwave: 0,
+            jump_shockwave_others: 1,
+            jump_shockwave_radius: 24,
+            jump_shockwave_strength: 100,
+            hook_glow: 0,
+            hook_glow_target: 0,
+            hook_glow_color_mode: 1,
+            hook_glow_color: 0x008C_FF96,
+            hook_glow_rainbow_speed: 60,
+            hook_glow_thickness: 3,
+            hook_glow_intensity: 70,
+            screen_stretch: 0,
+            screen_stretch_ratio: 133,
+            screen_stretch_world: 1,
+            screen_stretch_hud: 0,
+            screen_stretch_menus: 0,
             extented_binds: Vec::new(),
         }
     }
@@ -1341,7 +1544,7 @@ impl ExtentedConfig {
             "re_tee_tail_fade" => self.tee_tail_fade = i32::from(val != 0),
             "re_tee_tail_taper" => self.tee_tail_taper = i32::from(val != 0),
             "re_tee_tail_color_mode" => self.tee_tail_color_mode = val.clamp(0, 3),
-            "re_tee_tail_style" => self.tee_tail_style = val.clamp(0, 4),
+            "re_tee_tail_style" => self.tee_tail_style = val.clamp(0, 6),
             "re_tee_tail_sparkle_density" => self.tee_tail_sparkle_density = val.clamp(1, 8),
             "re_tee_tail_sparkle_size" => self.tee_tail_sparkle_size = val.clamp(50, 250),
             "re_tee_tail_sparkle_spread" => self.tee_tail_sparkle_spread = val.clamp(20, 250),
@@ -1380,7 +1583,7 @@ impl ExtentedConfig {
             "re_player_indicator_trail" => self.player_indicator_trail = i32::from(val != 0),
             "re_player_indicator_events" => self.player_indicator_events = i32::from(val != 0),
             "re_hammer_hit" => self.hammer_hit = i32::from(val != 0),
-            "re_hammer_hit_style" => self.hammer_hit_style = val.clamp(0, 4),
+            "re_hammer_hit_style" => self.hammer_hit_style = val.clamp(0, 5),
             "re_hammer_hit_color_mode" => self.hammer_hit_color_mode = val.clamp(0, 2),
             "re_hammer_hit_size" => self.hammer_hit_size = val.clamp(50, 200),
             "re_detailed_votes_counts" => self.detailed_votes_counts = i32::from(val != 0),
@@ -1412,6 +1615,9 @@ impl ExtentedConfig {
             "re_hud_last_notify" => self.hud_last_notify = i32::from(val != 0),
             "re_hud_last_notify_others" => self.hud_last_notify_others = i32::from(val != 0),
             "re_hud_last_notify_team_only" => self.hud_last_notify_team_only = i32::from(val != 0),
+            "re_hud_last_notify_ignore_dummy" => {
+                self.hud_last_notify_ignore_dummy = i32::from(val != 0);
+            }
             "re_hud_last_notify_size" => self.hud_last_notify_size = val.clamp(5, 24),
             "re_hud_last_notify_bg_alpha" => self.hud_last_notify_bg_alpha = val.clamp(0, 100),
             "re_hud_last_notify_offset_x" => self.hud_last_notify_offset_x = val.clamp(-250, 250),
@@ -1422,6 +1628,9 @@ impl ExtentedConfig {
             }
             "re_notify_last_alive_team_only" => {
                 self.notify_last_alive_team_only = i32::from(val != 0);
+            }
+            "re_notify_last_alive_ignore_dummy" => {
+                self.notify_last_alive_ignore_dummy = i32::from(val != 0);
             }
             "re_floating_chat" => self.floating_chat = i32::from(val != 0),
             "re_floating_chat_self" => self.floating_chat_self = i32::from(val != 0),
@@ -1446,6 +1655,9 @@ impl ExtentedConfig {
             "re_nameplate_menu_icon" => self.nameplate_menu_icon = i32::from(val != 0),
             "re_hide_menu_status" => self.hide_menu_status = i32::from(val != 0),
             "re_hide_chat_status" => self.hide_chat_status = i32::from(val != 0),
+            "re_hide_chat_status_commands_only" => {
+                self.hide_chat_status_commands_only = i32::from(val != 0);
+            }
             "re_menu_tee_cursor" => self.menu_tee_cursor = i32::from(val != 0),
             "re_menu_anim_hover" => self.menu_anim_hover = i32::from(val != 0),
             "re_menu_anim_settings" => self.menu_anim_settings = i32::from(val != 0),
@@ -1493,6 +1705,12 @@ impl ExtentedConfig {
             }
             "re_smooth_death_transition_smoothness" => {
                 self.smooth_death_transition_smoothness = val.clamp(10, 100);
+            }
+            "re_smooth_dummy_transition" => {
+                self.smooth_dummy_transition = i32::from(val != 0);
+            }
+            "re_smooth_dummy_transition_smoothness" => {
+                self.smooth_dummy_transition_smoothness = val.clamp(10, 100);
             }
             "re_smooth_zoom" => self.smooth_zoom = i32::from(val != 0),
             "re_smooth_zoom_smoothness" => {
@@ -1634,6 +1852,103 @@ impl ExtentedConfig {
             "re_auto_vote_far" => self.auto_vote_far = i32::from(val != 0),
             "re_auto_vote_far_time" => self.auto_vote_far_time = val.clamp(1, 60),
             "re_auto_vote_far_tag" => self.auto_vote_far_tag = i32::from(val != 0),
+            "re_nameplate_gradient" => self.nameplate_gradient = i32::from(val != 0),
+            "re_nameplate_gradient_clan" => self.nameplate_gradient_clan = i32::from(val != 0),
+            "re_nameplate_gradient_mode" => self.nameplate_gradient_mode = val.clamp(0, 2),
+            "re_nameplate_gradient_target" => self.nameplate_gradient_target = val.clamp(0, 2),
+            "re_nameplate_gradient_animate_speed" => {
+                self.nameplate_gradient_animate_speed = val.clamp(0, 100);
+            }
+            "re_nameplate_gradient_color_count" => {
+                self.nameplate_gradient_color_count = val.clamp(2, 4);
+            }
+            "re_3d_particles" => self.particles_3d = i32::from(val != 0),
+            "re_3d_particles_only_entities" => {
+                self.particles_3d_only_entities = i32::from(val != 0);
+            }
+            "re_3d_particles_in_menu" => self.particles_3d_in_menu = i32::from(val != 0),
+            "re_3d_particles_type" => self.particles_3d_type = val.clamp(0, 3),
+            "re_3d_particles_density" => self.particles_3d_density = val.clamp(1, 600),
+            "re_3d_particles_size_max" => self.particles_3d_size_max = val.clamp(2, 200),
+            "re_3d_particles_speed" => self.particles_3d_speed = val.clamp(1, 500),
+            "re_3d_particles_depth" => self.particles_3d_depth = val.clamp(10, 1000),
+            "re_3d_particles_alpha" => self.particles_3d_alpha = val.clamp(1, 100),
+            "re_3d_particles_push_radius" => self.particles_3d_push_radius = val.clamp(0, 1000),
+            "re_3d_particles_push_strength" => {
+                self.particles_3d_push_strength = val.clamp(0, 2000);
+            }
+            "re_3d_particles_collide" => self.particles_3d_collide = i32::from(val != 0),
+            "re_3d_particles_view_margin" => self.particles_3d_view_margin = val.clamp(0, 1000),
+            "re_3d_particles_color_mode" => self.particles_3d_color_mode = val.clamp(0, 1),
+            "re_3d_particles_glow" => self.particles_3d_glow = i32::from(val != 0),
+            "re_3d_particles_target" => self.particles_3d_target = val.clamp(0, 3),
+            "re_3d_particles_cursor_physics" => {
+                self.particles_3d_cursor_physics = i32::from(val != 0);
+            }
+            "re_laser_glow" => self.laser_glow = i32::from(val != 0),
+            "re_laser_glow_power" => self.laser_glow_power = val.clamp(0, 100),
+            "re_laser_glow_mode" => self.laser_glow_mode = val.clamp(0, 3),
+            "re_shotgun_glow" => self.shotgun_glow = i32::from(val != 0),
+            "re_shotgun_glow_power" => self.shotgun_glow_power = val.clamp(0, 100),
+            "re_shotgun_glow_mode" => self.shotgun_glow_mode = val.clamp(0, 3),
+            "re_motion_blur" => self.motion_blur = i32::from(val != 0),
+            "re_motion_blur_strength" => self.motion_blur_strength = val.clamp(0, 95),
+            "re_color_correction" => self.color_correction = i32::from(val != 0),
+            "re_color_preset" => self.color_preset = val.clamp(0, 10),
+            "re_color_preset_strength" => self.color_preset_strength = val.clamp(0, 100),
+            "re_color_brightness" => self.color_brightness = val.clamp(-50, 50),
+            "re_color_contrast" => self.color_contrast = val.clamp(50, 200),
+            "re_color_saturation" => self.color_saturation = val.clamp(0, 200),
+            "re_color_vibrance" => self.color_vibrance = val.clamp(-100, 100),
+            "re_color_temperature" => self.color_temperature = val.clamp(-100, 100),
+            "re_color_tint" => self.color_tint = val.clamp(-100, 100),
+            "re_color_gamma" => self.color_gamma = val.clamp(50, 200),
+            "re_color_adaptive" => self.color_adaptive = i32::from(val != 0),
+            "re_color_adaptive_strength" => self.color_adaptive_strength = val.clamp(0, 100),
+            "re_cvd_enabled" => self.cvd_enabled = i32::from(val != 0),
+            "re_cvd_protanomaly" => self.cvd_protanomaly = i32::from(val != 0),
+            "re_cvd_protanomaly_sev" => self.cvd_protanomaly_sev = val.clamp(10, 100),
+            "re_cvd_deuteranomaly" => self.cvd_deuteranomaly = i32::from(val != 0),
+            "re_cvd_deuteranomaly_sev" => self.cvd_deuteranomaly_sev = val.clamp(10, 100),
+            "re_cvd_tritanomaly" => self.cvd_tritanomaly = i32::from(val != 0),
+            "re_cvd_tritanomaly_sev" => self.cvd_tritanomaly_sev = val.clamp(10, 100),
+            "re_cvd_protanopia" => self.cvd_protanopia = i32::from(val != 0),
+            "re_cvd_protanopia_sev" => self.cvd_protanopia_sev = val.clamp(10, 100),
+            "re_cvd_deuteranopia" => self.cvd_deuteranopia = i32::from(val != 0),
+            "re_cvd_deuteranopia_sev" => self.cvd_deuteranopia_sev = val.clamp(10, 100),
+            "re_cvd_tritanopia" => self.cvd_tritanopia = i32::from(val != 0),
+            "re_cvd_tritanopia_sev" => self.cvd_tritanopia_sev = val.clamp(10, 100),
+            "re_cvd_rod_mono" => self.cvd_rod_mono = i32::from(val != 0),
+            "re_cvd_rod_mono_sev" => self.cvd_rod_mono_sev = val.clamp(10, 100),
+            "re_cvd_bcm" => self.cvd_bcm = i32::from(val != 0),
+            "re_cvd_bcm_sev" => self.cvd_bcm_sev = val.clamp(10, 100),
+            "re_cvd_verriest1" => self.cvd_verriest1 = i32::from(val != 0),
+            "re_cvd_verriest1_sev" => self.cvd_verriest1_sev = val.clamp(10, 100),
+            "re_cvd_verriest2" => self.cvd_verriest2 = i32::from(val != 0),
+            "re_cvd_verriest2_sev" => self.cvd_verriest2_sev = val.clamp(10, 100),
+            "re_cvd_verriest3" => self.cvd_verriest3 = i32::from(val != 0),
+            "re_cvd_verriest3_sev" => self.cvd_verriest3_sev = val.clamp(10, 100),
+            "re_pistol_recoil" => self.pistol_recoil = i32::from(val != 0),
+            "re_pistol_recoil_strength" => self.pistol_recoil_strength = val.clamp(25, 250),
+            "re_pistol_smoke" => self.pistol_smoke = i32::from(val != 0),
+            "re_pistol_casings" => self.pistol_casings = i32::from(val != 0),
+            "re_tee_elastic" => self.tee_elastic = i32::from(val != 0),
+            "re_tee_elastic_strength" => self.tee_elastic_strength = val.clamp(20, 200),
+            "re_jump_shockwave" => self.jump_shockwave = i32::from(val != 0),
+            "re_jump_shockwave_others" => self.jump_shockwave_others = i32::from(val != 0),
+            "re_jump_shockwave_radius" => self.jump_shockwave_radius = val.clamp(10, 45),
+            "re_jump_shockwave_strength" => self.jump_shockwave_strength = val.clamp(10, 200),
+            "re_hook_glow" => self.hook_glow = i32::from(val != 0),
+            "re_hook_glow_target" => self.hook_glow_target = val.clamp(0, 1),
+            "re_hook_glow_color_mode" => self.hook_glow_color_mode = val.clamp(0, 3),
+            "re_hook_glow_rainbow_speed" => self.hook_glow_rainbow_speed = val.clamp(10, 200),
+            "re_hook_glow_thickness" => self.hook_glow_thickness = val.clamp(2, 18),
+            "re_hook_glow_intensity" => self.hook_glow_intensity = val.clamp(10, 200),
+            "re_screen_stretch" => self.screen_stretch = val.clamp(0, 7),
+            "re_screen_stretch_ratio" => self.screen_stretch_ratio = val.clamp(50, 300),
+            "re_screen_stretch_world" => self.screen_stretch_world = i32::from(val != 0),
+            "re_screen_stretch_hud" => self.screen_stretch_hud = i32::from(val != 0),
+            "re_screen_stretch_menus" => self.screen_stretch_menus = i32::from(val != 0),
             _ => unreachable!(),
         }
         Ok(())
@@ -1901,6 +2216,7 @@ impl ExtentedConfig {
             "re_hud_last_notify" => self.hud_last_notify,
             "re_hud_last_notify_others" => self.hud_last_notify_others,
             "re_hud_last_notify_team_only" => self.hud_last_notify_team_only,
+            "re_hud_last_notify_ignore_dummy" => self.hud_last_notify_ignore_dummy,
             "re_hud_last_notify_text" => return Some(self.hud_last_notify_text.clone()),
             "re_hud_last_notify_size" => self.hud_last_notify_size,
             "re_hud_last_notify_text_color" => {
@@ -1915,6 +2231,7 @@ impl ExtentedConfig {
             "re_notify_last_alive" => self.notify_last_alive,
             "re_notify_last_alive_others" => self.notify_last_alive_others,
             "re_notify_last_alive_team_only" => self.notify_last_alive_team_only,
+            "re_notify_last_alive_ignore_dummy" => self.notify_last_alive_ignore_dummy,
             "re_floating_chat" => self.floating_chat,
             "re_floating_chat_self" => self.floating_chat_self,
             "re_floating_chat_replace_emote" => self.floating_chat_replace_emote,
@@ -1935,6 +2252,7 @@ impl ExtentedConfig {
             "re_nameplate_menu_icon" => self.nameplate_menu_icon,
             "re_hide_menu_status" => self.hide_menu_status,
             "re_hide_chat_status" => self.hide_chat_status,
+            "re_hide_chat_status_commands_only" => self.hide_chat_status_commands_only,
             "re_menu_tee_cursor" => self.menu_tee_cursor,
             "re_menu_anim_hover" => self.menu_anim_hover,
             "re_menu_anim_settings" => self.menu_anim_settings,
@@ -1967,6 +2285,8 @@ impl ExtentedConfig {
             "re_smooth_spec_transition_smoothness" => self.smooth_spec_transition_smoothness,
             "re_smooth_death_transition" => self.smooth_death_transition,
             "re_smooth_death_transition_smoothness" => self.smooth_death_transition_smoothness,
+            "re_smooth_dummy_transition" => self.smooth_dummy_transition,
+            "re_smooth_dummy_transition_smoothness" => self.smooth_dummy_transition_smoothness,
             "re_smooth_zoom" => self.smooth_zoom,
             "re_smooth_zoom_smoothness" => self.smooth_zoom_smoothness,
             "re_zoom_instant_reverse" => self.zoom_instant_reverse,
@@ -2101,6 +2421,109 @@ impl ExtentedConfig {
             "re_auto_vote_far_time" => self.auto_vote_far_time,
             "re_auto_vote_far_tag" => self.auto_vote_far_tag,
             "re_auto_vote_far_text" => return Some(self.auto_vote_far_text.clone()),
+            "re_nameplate_gradient" => self.nameplate_gradient,
+            "re_nameplate_gradient_clan" => self.nameplate_gradient_clan,
+            "re_nameplate_gradient_mode" => self.nameplate_gradient_mode,
+            "re_nameplate_gradient_target" => self.nameplate_gradient_target,
+            "re_nameplate_gradient_animate_speed" => self.nameplate_gradient_animate_speed,
+            "re_nameplate_gradient_color_count" => self.nameplate_gradient_color_count,
+            "re_nameplate_gradient_color1" => {
+                return Some(self.nameplate_gradient_color1.to_string());
+            }
+            "re_nameplate_gradient_color2" => {
+                return Some(self.nameplate_gradient_color2.to_string());
+            }
+            "re_nameplate_gradient_color3" => {
+                return Some(self.nameplate_gradient_color3.to_string());
+            }
+            "re_nameplate_gradient_color4" => {
+                return Some(self.nameplate_gradient_color4.to_string());
+            }
+            "re_3d_particles" => self.particles_3d,
+            "re_3d_particles_only_entities" => self.particles_3d_only_entities,
+            "re_3d_particles_in_menu" => self.particles_3d_in_menu,
+            "re_3d_particles_type" => self.particles_3d_type,
+            "re_3d_particles_density" => self.particles_3d_density,
+            "re_3d_particles_size_max" => self.particles_3d_size_max,
+            "re_3d_particles_speed" => self.particles_3d_speed,
+            "re_3d_particles_depth" => self.particles_3d_depth,
+            "re_3d_particles_alpha" => self.particles_3d_alpha,
+            "re_3d_particles_push_radius" => self.particles_3d_push_radius,
+            "re_3d_particles_push_strength" => self.particles_3d_push_strength,
+            "re_3d_particles_collide" => self.particles_3d_collide,
+            "re_3d_particles_view_margin" => self.particles_3d_view_margin,
+            "re_3d_particles_color_mode" => self.particles_3d_color_mode,
+            "re_3d_particles_color" => return Some(self.particles_3d_color.to_string()),
+            "re_3d_particles_glow" => self.particles_3d_glow,
+            "re_3d_particles_target" => self.particles_3d_target,
+            "re_3d_particles_cursor_physics" => self.particles_3d_cursor_physics,
+            "re_laser_glow" => self.laser_glow,
+            "re_laser_glow_power" => self.laser_glow_power,
+            "re_laser_glow_mode" => self.laser_glow_mode,
+            "re_laser_glow_color" => return Some(self.laser_glow_color.to_string()),
+            "re_shotgun_glow" => self.shotgun_glow,
+            "re_shotgun_glow_power" => self.shotgun_glow_power,
+            "re_shotgun_glow_mode" => self.shotgun_glow_mode,
+            "re_shotgun_glow_color" => return Some(self.shotgun_glow_color.to_string()),
+            "re_motion_blur" => self.motion_blur,
+            "re_motion_blur_strength" => self.motion_blur_strength,
+            "re_color_correction" => self.color_correction,
+            "re_color_preset" => self.color_preset,
+            "re_color_preset_strength" => self.color_preset_strength,
+            "re_color_brightness" => self.color_brightness,
+            "re_color_contrast" => self.color_contrast,
+            "re_color_saturation" => self.color_saturation,
+            "re_color_vibrance" => self.color_vibrance,
+            "re_color_temperature" => self.color_temperature,
+            "re_color_tint" => self.color_tint,
+            "re_color_gamma" => self.color_gamma,
+            "re_color_adaptive" => self.color_adaptive,
+            "re_color_adaptive_strength" => self.color_adaptive_strength,
+            "re_cvd_enabled" => self.cvd_enabled,
+            "re_cvd_protanomaly" => self.cvd_protanomaly,
+            "re_cvd_protanomaly_sev" => self.cvd_protanomaly_sev,
+            "re_cvd_deuteranomaly" => self.cvd_deuteranomaly,
+            "re_cvd_deuteranomaly_sev" => self.cvd_deuteranomaly_sev,
+            "re_cvd_tritanomaly" => self.cvd_tritanomaly,
+            "re_cvd_tritanomaly_sev" => self.cvd_tritanomaly_sev,
+            "re_cvd_protanopia" => self.cvd_protanopia,
+            "re_cvd_protanopia_sev" => self.cvd_protanopia_sev,
+            "re_cvd_deuteranopia" => self.cvd_deuteranopia,
+            "re_cvd_deuteranopia_sev" => self.cvd_deuteranopia_sev,
+            "re_cvd_tritanopia" => self.cvd_tritanopia,
+            "re_cvd_tritanopia_sev" => self.cvd_tritanopia_sev,
+            "re_cvd_rod_mono" => self.cvd_rod_mono,
+            "re_cvd_rod_mono_sev" => self.cvd_rod_mono_sev,
+            "re_cvd_bcm" => self.cvd_bcm,
+            "re_cvd_bcm_sev" => self.cvd_bcm_sev,
+            "re_cvd_verriest1" => self.cvd_verriest1,
+            "re_cvd_verriest1_sev" => self.cvd_verriest1_sev,
+            "re_cvd_verriest2" => self.cvd_verriest2,
+            "re_cvd_verriest2_sev" => self.cvd_verriest2_sev,
+            "re_cvd_verriest3" => self.cvd_verriest3,
+            "re_cvd_verriest3_sev" => self.cvd_verriest3_sev,
+            "re_pistol_recoil" => self.pistol_recoil,
+            "re_pistol_recoil_strength" => self.pistol_recoil_strength,
+            "re_pistol_smoke" => self.pistol_smoke,
+            "re_pistol_casings" => self.pistol_casings,
+            "re_tee_elastic" => self.tee_elastic,
+            "re_tee_elastic_strength" => self.tee_elastic_strength,
+            "re_jump_shockwave" => self.jump_shockwave,
+            "re_jump_shockwave_others" => self.jump_shockwave_others,
+            "re_jump_shockwave_radius" => self.jump_shockwave_radius,
+            "re_jump_shockwave_strength" => self.jump_shockwave_strength,
+            "re_hook_glow" => self.hook_glow,
+            "re_hook_glow_target" => self.hook_glow_target,
+            "re_hook_glow_color_mode" => self.hook_glow_color_mode,
+            "re_hook_glow_color" => return Some(self.hook_glow_color.to_string()),
+            "re_hook_glow_rainbow_speed" => self.hook_glow_rainbow_speed,
+            "re_hook_glow_thickness" => self.hook_glow_thickness,
+            "re_hook_glow_intensity" => self.hook_glow_intensity,
+            "re_screen_stretch" => self.screen_stretch,
+            "re_screen_stretch_ratio" => self.screen_stretch_ratio,
+            "re_screen_stretch_world" => self.screen_stretch_world,
+            "re_screen_stretch_hud" => self.screen_stretch_hud,
+            "re_screen_stretch_menus" => self.screen_stretch_menus,
             _ => return None,
         };
         Some(val.to_string())
@@ -2358,6 +2781,7 @@ re_notify_text_alpha {}\n\
 re_hud_last_notify {}\n\
 re_hud_last_notify_others {}\n\
 re_hud_last_notify_team_only {}\n\
+re_hud_last_notify_ignore_dummy {}\n\
 re_hud_last_notify_text \"{}\"\n\
 re_hud_last_notify_size {}\n\
 re_hud_last_notify_text_color {}\n\
@@ -2368,6 +2792,7 @@ re_hud_last_notify_offset_y {}\n\
 re_notify_last_alive {}\n\
 re_notify_last_alive_others {}\n\
 re_notify_last_alive_team_only {}\n\
+re_notify_last_alive_ignore_dummy {}\n\
 re_floating_chat {}\n\
 re_floating_chat_self {}\n\
 re_floating_chat_replace_emote {}\n\
@@ -2388,6 +2813,7 @@ re_floating_chat_self_alpha {}\n\
 re_nameplate_menu_icon {}\n\
 re_hide_menu_status {}\n\
 re_hide_chat_status {}\n\
+re_hide_chat_status_commands_only {}\n\
 re_menu_tee_cursor {}\n\
 re_menu_anim_hover {}\n\
 re_menu_anim_settings {}\n\
@@ -2420,6 +2846,8 @@ re_smooth_spec_transition {}\n\
 re_smooth_spec_transition_smoothness {}\n\
 re_smooth_death_transition {}\n\
 re_smooth_death_transition_smoothness {}\n\
+re_smooth_dummy_transition {}\n\
+re_smooth_dummy_transition_smoothness {}\n\
 re_smooth_zoom {}\n\
 re_smooth_zoom_smoothness {}\n\
 re_zoom_instant_reverse {}\n\
@@ -2540,7 +2968,102 @@ re_identity_hide_extras {}\n\
 re_auto_vote_far {}\n\
 re_auto_vote_far_time {}\n\
 re_auto_vote_far_tag {}\n\
-re_auto_vote_far_text \"{}\"\n",
+re_auto_vote_far_text \"{}\"\n\
+re_nameplate_gradient {}\n\
+re_nameplate_gradient_clan {}\n\
+re_nameplate_gradient_mode {}\n\
+re_nameplate_gradient_target {}\n\
+re_nameplate_gradient_animate_speed {}\n\
+re_nameplate_gradient_color_count {}\n\
+re_nameplate_gradient_color1 {}\n\
+re_nameplate_gradient_color2 {}\n\
+re_nameplate_gradient_color3 {}\n\
+re_nameplate_gradient_color4 {}\n\
+re_3d_particles {}\n\
+re_3d_particles_only_entities {}\n\
+re_3d_particles_in_menu {}\n\
+re_3d_particles_type {}\n\
+re_3d_particles_density {}\n\
+re_3d_particles_size_max {}\n\
+re_3d_particles_speed {}\n\
+re_3d_particles_depth {}\n\
+re_3d_particles_alpha {}\n\
+re_3d_particles_push_radius {}\n\
+re_3d_particles_push_strength {}\n\
+re_3d_particles_collide {}\n\
+re_3d_particles_view_margin {}\n\
+re_3d_particles_color_mode {}\n\
+re_3d_particles_color {}\n\
+re_3d_particles_glow {}\n\
+re_3d_particles_target {}\n\
+re_3d_particles_cursor_physics {}\n\
+re_laser_glow {}\n\
+re_laser_glow_power {}\n\
+re_laser_glow_mode {}\n\
+re_laser_glow_color {}\n\
+re_shotgun_glow {}\n\
+re_shotgun_glow_power {}\n\
+re_shotgun_glow_mode {}\n\
+re_shotgun_glow_color {}\n\
+re_motion_blur {}\n\
+re_motion_blur_strength {}\n\
+re_color_correction {}\n\
+re_color_preset {}\n\
+re_color_preset_strength {}\n\
+re_color_brightness {}\n\
+re_color_contrast {}\n\
+re_color_saturation {}\n\
+re_color_vibrance {}\n\
+re_color_temperature {}\n\
+re_color_tint {}\n\
+re_color_gamma {}\n\
+re_color_adaptive {}\n\
+re_color_adaptive_strength {}\n\
+re_cvd_enabled {}\n\
+re_cvd_protanomaly {}\n\
+re_cvd_protanomaly_sev {}\n\
+re_cvd_deuteranomaly {}\n\
+re_cvd_deuteranomaly_sev {}\n\
+re_cvd_tritanomaly {}\n\
+re_cvd_tritanomaly_sev {}\n\
+re_cvd_protanopia {}\n\
+re_cvd_protanopia_sev {}\n\
+re_cvd_deuteranopia {}\n\
+re_cvd_deuteranopia_sev {}\n\
+re_cvd_tritanopia {}\n\
+re_cvd_tritanopia_sev {}\n\
+re_cvd_rod_mono {}\n\
+re_cvd_rod_mono_sev {}\n\
+re_cvd_bcm {}\n\
+re_cvd_bcm_sev {}\n\
+re_cvd_verriest1 {}\n\
+re_cvd_verriest1_sev {}\n\
+re_cvd_verriest2 {}\n\
+re_cvd_verriest2_sev {}\n\
+re_cvd_verriest3 {}\n\
+re_cvd_verriest3_sev {}\n\
+re_pistol_recoil {}\n\
+re_pistol_recoil_strength {}\n\
+re_pistol_smoke {}\n\
+re_pistol_casings {}\n\
+re_tee_elastic {}\n\
+re_tee_elastic_strength {}\n\
+re_jump_shockwave {}\n\
+re_jump_shockwave_others {}\n\
+re_jump_shockwave_radius {}\n\
+re_jump_shockwave_strength {}\n\
+re_hook_glow {}\n\
+re_hook_glow_target {}\n\
+re_hook_glow_color_mode {}\n\
+re_hook_glow_color {}\n\
+re_hook_glow_rainbow_speed {}\n\
+re_hook_glow_thickness {}\n\
+re_hook_glow_intensity {}\n\
+re_screen_stretch {}\n\
+re_screen_stretch_ratio {}\n\
+re_screen_stretch_world {}\n\
+re_screen_stretch_hud {}\n\
+re_screen_stretch_menus {}\n",
             escape_quotes(&self.custom_font),
             self.font_size.clamp(70, 150),
             self.hammer_mode.clamp(0, 2),
@@ -2728,7 +3251,7 @@ re_auto_vote_far_text \"{}\"\n",
             i32::from(self.tee_tail_fade != 0),
             i32::from(self.tee_tail_taper != 0),
             self.tee_tail_color_mode.clamp(0, 3),
-            self.tee_tail_style.clamp(0, 4),
+            self.tee_tail_style.clamp(0, 6),
             self.tee_tail_sparkle_density.clamp(1, 8),
             self.tee_tail_sparkle_size.clamp(50, 250),
             self.tee_tail_sparkle_spread.clamp(20, 250),
@@ -2760,7 +3283,7 @@ re_auto_vote_far_text \"{}\"\n",
             i32::from(self.player_indicator_trail != 0),
             i32::from(self.player_indicator_events != 0),
             i32::from(self.hammer_hit != 0),
-            self.hammer_hit_style.clamp(0, 4),
+            self.hammer_hit_style.clamp(0, 5),
             self.hammer_hit_color_mode.clamp(0, 2),
             self.hammer_hit_color & 0x00FF_FFFF,
             self.hammer_hit_size.clamp(50, 200),
@@ -2795,6 +3318,7 @@ re_auto_vote_far_text \"{}\"\n",
             i32::from(self.hud_last_notify != 0),
             i32::from(self.hud_last_notify_others != 0),
             i32::from(self.hud_last_notify_team_only != 0),
+            i32::from(self.hud_last_notify_ignore_dummy != 0),
             escape_quotes(if self.hud_last_notify_text.trim().is_empty() {
                 DEFAULT_LAST_NOTIFY_TEXT
             } else {
@@ -2809,6 +3333,7 @@ re_auto_vote_far_text \"{}\"\n",
             i32::from(self.notify_last_alive != 0),
             i32::from(self.notify_last_alive_others != 0),
             i32::from(self.notify_last_alive_team_only != 0),
+            i32::from(self.notify_last_alive_ignore_dummy != 0),
             i32::from(self.floating_chat != 0),
             i32::from(self.floating_chat_self != 0),
             i32::from(self.floating_chat_replace_emote != 0),
@@ -2829,6 +3354,7 @@ re_auto_vote_far_text \"{}\"\n",
             i32::from(self.nameplate_menu_icon != 0),
             i32::from(self.hide_menu_status != 0),
             i32::from(self.hide_chat_status != 0),
+            i32::from(self.hide_chat_status_commands_only != 0),
             i32::from(self.menu_tee_cursor != 0),
             i32::from(self.menu_anim_hover != 0),
             i32::from(self.menu_anim_settings != 0),
@@ -2861,6 +3387,8 @@ re_auto_vote_far_text \"{}\"\n",
             self.smooth_spec_transition_smoothness.clamp(10, 100),
             i32::from(self.smooth_death_transition != 0),
             self.smooth_death_transition_smoothness.clamp(10, 100),
+            i32::from(self.smooth_dummy_transition != 0),
+            self.smooth_dummy_transition_smoothness.clamp(10, 100),
             i32::from(self.smooth_zoom != 0),
             self.smooth_zoom_smoothness.clamp(0, 100),
             i32::from(self.zoom_instant_reverse != 0),
@@ -2990,6 +3518,101 @@ re_auto_vote_far_text \"{}\"\n",
             self.auto_vote_far_time.clamp(1, 60),
             i32::from(self.auto_vote_far_tag != 0),
             escape_quotes(&self.auto_vote_far_text),
+            i32::from(self.nameplate_gradient != 0),
+            i32::from(self.nameplate_gradient_clan != 0),
+            self.nameplate_gradient_mode.clamp(0, 2),
+            self.nameplate_gradient_target.clamp(0, 2),
+            self.nameplate_gradient_animate_speed.clamp(0, 100),
+            self.nameplate_gradient_color_count.clamp(2, 4),
+            self.nameplate_gradient_color1 & 0x00FF_FFFF,
+            self.nameplate_gradient_color2 & 0x00FF_FFFF,
+            self.nameplate_gradient_color3 & 0x00FF_FFFF,
+            self.nameplate_gradient_color4 & 0x00FF_FFFF,
+            i32::from(self.particles_3d != 0),
+            i32::from(self.particles_3d_only_entities != 0),
+            i32::from(self.particles_3d_in_menu != 0),
+            self.particles_3d_type.clamp(0, 3),
+            self.particles_3d_density.clamp(1, 600),
+            self.particles_3d_size_max.clamp(2, 200),
+            self.particles_3d_speed.clamp(1, 500),
+            self.particles_3d_depth.clamp(10, 1000),
+            self.particles_3d_alpha.clamp(1, 100),
+            self.particles_3d_push_radius.clamp(0, 1000),
+            self.particles_3d_push_strength.clamp(0, 2000),
+            i32::from(self.particles_3d_collide != 0),
+            self.particles_3d_view_margin.clamp(0, 1000),
+            self.particles_3d_color_mode.clamp(0, 1),
+            self.particles_3d_color & 0x00FF_FFFF,
+            i32::from(self.particles_3d_glow != 0),
+            self.particles_3d_target.clamp(0, 3),
+            i32::from(self.particles_3d_cursor_physics != 0),
+            i32::from(self.laser_glow != 0),
+            self.laser_glow_power.clamp(0, 100),
+            self.laser_glow_mode.clamp(0, 3),
+            self.laser_glow_color & 0x00FF_FFFF,
+            i32::from(self.shotgun_glow != 0),
+            self.shotgun_glow_power.clamp(0, 100),
+            self.shotgun_glow_mode.clamp(0, 3),
+            self.shotgun_glow_color & 0x00FF_FFFF,
+            i32::from(self.motion_blur != 0),
+            self.motion_blur_strength.clamp(0, 95),
+            i32::from(self.color_correction != 0),
+            self.color_preset.clamp(0, 10),
+            self.color_preset_strength.clamp(0, 100),
+            self.color_brightness.clamp(-50, 50),
+            self.color_contrast.clamp(50, 200),
+            self.color_saturation.clamp(0, 200),
+            self.color_vibrance.clamp(-100, 100),
+            self.color_temperature.clamp(-100, 100),
+            self.color_tint.clamp(-100, 100),
+            self.color_gamma.clamp(50, 200),
+            i32::from(self.color_adaptive != 0),
+            self.color_adaptive_strength.clamp(0, 100),
+            i32::from(self.cvd_enabled != 0),
+            i32::from(self.cvd_protanomaly != 0),
+            self.cvd_protanomaly_sev.clamp(10, 100),
+            i32::from(self.cvd_deuteranomaly != 0),
+            self.cvd_deuteranomaly_sev.clamp(10, 100),
+            i32::from(self.cvd_tritanomaly != 0),
+            self.cvd_tritanomaly_sev.clamp(10, 100),
+            i32::from(self.cvd_protanopia != 0),
+            self.cvd_protanopia_sev.clamp(10, 100),
+            i32::from(self.cvd_deuteranopia != 0),
+            self.cvd_deuteranopia_sev.clamp(10, 100),
+            i32::from(self.cvd_tritanopia != 0),
+            self.cvd_tritanopia_sev.clamp(10, 100),
+            i32::from(self.cvd_rod_mono != 0),
+            self.cvd_rod_mono_sev.clamp(10, 100),
+            i32::from(self.cvd_bcm != 0),
+            self.cvd_bcm_sev.clamp(10, 100),
+            i32::from(self.cvd_verriest1 != 0),
+            self.cvd_verriest1_sev.clamp(10, 100),
+            i32::from(self.cvd_verriest2 != 0),
+            self.cvd_verriest2_sev.clamp(10, 100),
+            i32::from(self.cvd_verriest3 != 0),
+            self.cvd_verriest3_sev.clamp(10, 100),
+            i32::from(self.pistol_recoil != 0),
+            self.pistol_recoil_strength.clamp(25, 250),
+            i32::from(self.pistol_smoke != 0),
+            i32::from(self.pistol_casings != 0),
+            i32::from(self.tee_elastic != 0),
+            self.tee_elastic_strength.clamp(20, 200),
+            i32::from(self.jump_shockwave != 0),
+            i32::from(self.jump_shockwave_others != 0),
+            self.jump_shockwave_radius.clamp(10, 45),
+            self.jump_shockwave_strength.clamp(10, 200),
+            i32::from(self.hook_glow != 0),
+            self.hook_glow_target.clamp(0, 1),
+            self.hook_glow_color_mode.clamp(0, 3),
+            self.hook_glow_color & 0x00FF_FFFF,
+            self.hook_glow_rainbow_speed.clamp(10, 200),
+            self.hook_glow_thickness.clamp(2, 18),
+            self.hook_glow_intensity.clamp(10, 200),
+            self.screen_stretch.clamp(0, 7),
+            self.screen_stretch_ratio.clamp(50, 300),
+            i32::from(self.screen_stretch_world != 0),
+            i32::from(self.screen_stretch_hud != 0),
+            i32::from(self.screen_stretch_menus != 0),
         );
         for profile in self.profiles.iter().take(MAX_PROFILES) {
             out.push_str(&profile.to_cfg_line(escape_quotes));
@@ -3077,6 +3700,14 @@ re_auto_vote_far_text \"{}\"\n",
             "re_freeze_timer_safe_color" => Some((&mut self.freeze_timer_safe_color, false)),
             "re_freeze_timer_warn_color" => Some((&mut self.freeze_timer_warn_color, false)),
             "re_freeze_timer_danger_color" => Some((&mut self.freeze_timer_danger_color, false)),
+            "re_nameplate_gradient_color1" => Some((&mut self.nameplate_gradient_color1, false)),
+            "re_nameplate_gradient_color2" => Some((&mut self.nameplate_gradient_color2, false)),
+            "re_nameplate_gradient_color3" => Some((&mut self.nameplate_gradient_color3, false)),
+            "re_nameplate_gradient_color4" => Some((&mut self.nameplate_gradient_color4, false)),
+            "re_3d_particles_color" => Some((&mut self.particles_3d_color, false)),
+            "re_laser_glow_color" => Some((&mut self.laser_glow_color, false)),
+            "re_shotgun_glow_color" => Some((&mut self.shotgun_glow_color, false)),
+            "re_hook_glow_color" => Some((&mut self.hook_glow_color, false)),
             _ => None,
         }
     }
@@ -3630,12 +4261,12 @@ mod tests {
         assert_eq!(clamped.outline_width_solid, 16);
         assert_eq!(clamped.rgb_speed, 1000);
         assert_eq!(clamped.tee_tail_length, 5);
-        assert_eq!(clamped.tee_tail_style, 4);
+        assert_eq!(clamped.tee_tail_style, 6);
         assert_eq!(clamped.tee_tail_sparkle_density, 8);
         assert_eq!(clamped.tee_tail_helix_count, 4);
         assert_eq!(clamped.bg_draw_max_items, 2048);
         assert_eq!(clamped.player_indicator_max_dist, 7000);
-        assert_eq!(clamped.hammer_hit_style, 4);
+        assert_eq!(clamped.hammer_hit_style, 5);
         assert_eq!(clamped.hammer_hit_color_mode, 2);
         assert_eq!(clamped.hammer_hit_size, 200);
     }
@@ -3783,6 +4414,7 @@ mod tests {
             hud_last_notify: 1,
             hud_last_notify_others: 0,
             hud_last_notify_team_only: 1,
+            hud_last_notify_ignore_dummy: 1,
             hud_last_notify_text: "Alone!".to_owned(),
             hud_last_notify_size: 12,
             hud_last_notify_text_color: 111_222,
@@ -3793,6 +4425,7 @@ mod tests {
             notify_last_alive: 1,
             notify_last_alive_others: 0,
             notify_last_alive_team_only: 1,
+            notify_last_alive_ignore_dummy: 1,
             floating_chat: 0,
             floating_chat_self: 0,
             floating_chat_replace_emote: 1,
@@ -3813,6 +4446,7 @@ mod tests {
             nameplate_menu_icon: 1,
             hide_menu_status: 1,
             hide_chat_status: 1,
+            hide_chat_status_commands_only: 1,
             menu_tee_cursor: 1,
             menu_anim_hover: 1,
             menu_anim_settings: 1,
@@ -3845,6 +4479,8 @@ mod tests {
             smooth_spec_transition_smoothness: 75,
             smooth_death_transition: 1,
             smooth_death_transition_smoothness: 75,
+            smooth_dummy_transition: 1,
+            smooth_dummy_transition_smoothness: 80,
             smooth_zoom: 1,
             smooth_zoom_smoothness: 75,
             zoom_instant_reverse: 0,
@@ -4000,6 +4636,101 @@ mod tests {
             auto_vote_far_time: 15,
             auto_vote_far_tag: 0,
             auto_vote_far_text: "far %t min".to_owned(),
+            nameplate_gradient: 1,
+            nameplate_gradient_clan: 1,
+            nameplate_gradient_mode: 1,
+            nameplate_gradient_target: 1,
+            nameplate_gradient_animate_speed: 65,
+            nameplate_gradient_color_count: 4,
+            nameplate_gradient_color1: (120 << 16) | (200 << 8) | 140,
+            nameplate_gradient_color2: (40 << 16) | (220 << 8) | 150,
+            nameplate_gradient_color3: (10 << 16) | (210 << 8) | 160,
+            nameplate_gradient_color4: (200 << 16) | (180 << 8) | 130,
+            particles_3d: 1,
+            particles_3d_only_entities: 0,
+            particles_3d_in_menu: 1,
+            particles_3d_type: 2,
+            particles_3d_density: 120,
+            particles_3d_size_max: 16,
+            particles_3d_speed: 45,
+            particles_3d_depth: 450,
+            particles_3d_alpha: 60,
+            particles_3d_push_radius: 200,
+            particles_3d_push_strength: 300,
+            particles_3d_collide: 0,
+            particles_3d_view_margin: 350,
+            particles_3d_color_mode: 1,
+            particles_3d_color: (90 << 16) | (200 << 8) | 150,
+            particles_3d_glow: 1,
+            particles_3d_target: 1,
+            particles_3d_cursor_physics: 0,
+            laser_glow: 1,
+            laser_glow_power: 75,
+            laser_glow_mode: 2,
+            laser_glow_color: (50 << 16) | (220 << 8) | 140,
+            shotgun_glow: 1,
+            shotgun_glow_power: 80,
+            shotgun_glow_mode: 3,
+            shotgun_glow_color: (180 << 16) | (210 << 8) | 150,
+            motion_blur: 1,
+            motion_blur_strength: 25,
+            color_correction: 1,
+            color_preset: 10,
+            color_preset_strength: 85,
+            color_brightness: -15,
+            color_contrast: 125,
+            color_saturation: 140,
+            color_vibrance: 35,
+            color_temperature: -25,
+            color_tint: 15,
+            color_gamma: 115,
+            color_adaptive: 1,
+            color_adaptive_strength: 60,
+            cvd_enabled: 1,
+            cvd_protanomaly: 1,
+            cvd_protanomaly_sev: 55,
+            cvd_deuteranomaly: 1,
+            cvd_deuteranomaly_sev: 65,
+            cvd_tritanomaly: 1,
+            cvd_tritanomaly_sev: 45,
+            cvd_protanopia: 1,
+            cvd_protanopia_sev: 90,
+            cvd_deuteranopia: 1,
+            cvd_deuteranopia_sev: 85,
+            cvd_tritanopia: 1,
+            cvd_tritanopia_sev: 80,
+            cvd_rod_mono: 1,
+            cvd_rod_mono_sev: 70,
+            cvd_bcm: 1,
+            cvd_bcm_sev: 60,
+            cvd_verriest1: 1,
+            cvd_verriest1_sev: 50,
+            cvd_verriest2: 1,
+            cvd_verriest2_sev: 40,
+            cvd_verriest3: 1,
+            cvd_verriest3_sev: 95,
+            pistol_recoil: 1,
+            pistol_recoil_strength: 145,
+            pistol_smoke: 1,
+            pistol_casings: 1,
+            tee_elastic: 1,
+            tee_elastic_strength: 135,
+            jump_shockwave: 1,
+            jump_shockwave_others: 0,
+            jump_shockwave_radius: 32,
+            jump_shockwave_strength: 125,
+            hook_glow: 1,
+            hook_glow_target: 1,
+            hook_glow_color_mode: 2,
+            hook_glow_color: (150 << 16) | (210 << 8) | 145,
+            hook_glow_rainbow_speed: 120,
+            hook_glow_thickness: 11,
+            hook_glow_intensity: 140,
+            screen_stretch: 3,
+            screen_stretch_ratio: 150,
+            screen_stretch_world: 1,
+            screen_stretch_hud: 1,
+            screen_stretch_menus: 1,
             ..ExtentedConfig::default()
         };
         let mut parsed = ExtentedConfig::default();

@@ -5,10 +5,11 @@
 //! and `Texture2DTo3D` (`backend/backend_base.cpp`).
 
 use std::borrow::Cow;
+use std::time::Instant;
 
 use glow::{HasContext, PixelPackData, PixelUnpackData};
 use renet_graphics::command::{
-    BlendMode, BufferAttribute, ColorF, Command, MAX_TEXTURES, MAX_VERTICES, PrimitiveType,
+    BlendMode, BufferAttribute, Color8, ColorF, Command, MAX_TEXTURES, MAX_VERTICES, PrimitiveType,
     State as CmdState, WrapMode, texture_flag,
 };
 use renet_graphics::{Storage, Vec2, Vertex, VertexTex3DStream};
@@ -190,6 +191,40 @@ struct FragmentState {
     buffer_containers: Vec<BufferContainer>,
     buffer_objects: Vec<Option<glow::NativeBuffer>>,
     clear_color: ColorF,
+    motion_blur: MotionBlurState,
+    color_lut: ColorLutState,
+}
+
+#[derive(Debug, Default)]
+struct MotionBlurState {
+    enabled: bool,
+    strength: i32,
+    textures: [Option<glow::NativeTexture>; 2],
+    tex_width: u32,
+    tex_height: u32,
+    read_index: usize,
+    history_valid: bool,
+    enabled_last_frame: bool,
+    last_time: Option<Instant>,
+}
+
+const COLOR_LUT_TEX_WIDTH: i32 = 1024;
+const COLOR_LUT_TEX_HEIGHT: i32 = 32;
+const COLOR_LUT_BYTE_LEN: usize = (COLOR_LUT_TEX_WIDTH as usize) * (COLOR_LUT_TEX_HEIGHT as usize) * 4;
+
+#[derive(Debug, Default)]
+struct ColorLutState {
+    enabled: bool,
+    version: u64,
+    uploaded_version: u64,
+    lut_tex: Option<glow::NativeTexture>,
+    screen_tex: Option<glow::NativeTexture>,
+    screen_w: u32,
+    screen_h: u32,
+    pending_lut: Vec<u8>,
+    wave_count: usize,
+    wave_aspect: f32,
+    waves: [[f32; 4]; 4],
 }
 
 impl FragmentState {
@@ -226,6 +261,8 @@ impl FragmentState {
                 b: -1.0,
                 a: 0.0,
             },
+            motion_blur: MotionBlurState::default(),
+            color_lut: ColorLutState::default(),
         }
     }
 
@@ -449,6 +486,40 @@ pub fn texture_2d_to_3d(
         }
     }
     (target_w, target_h)
+}
+
+fn create_linear_clamp_tex(
+    gl: &Gl,
+    internal_format: i32,
+    format: u32,
+    width: i32,
+    height: i32,
+    pixels: Option<&[u8]>,
+) -> Option<glow::NativeTexture> {
+    // SAFETY: the context is current and `pixels` (when `Some`) matches `width * height * bpp`.
+    unsafe {
+        let Ok(tex) = gl.create_texture() else {
+            return None;
+        };
+        gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            internal_format,
+            width,
+            height,
+            0,
+            format,
+            glow::UNSIGNED_BYTE,
+            PixelUnpackData::Slice(pixels),
+        );
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        Some(tex)
+    }
 }
 
 /// `str_copy(dst, src, GPU_INFO_STRING_SIZE)`: at most 255 bytes, cut at a
@@ -818,6 +889,110 @@ impl Gl3Processor {
             prog.loc_texture_sampler = prog.program.uniform_loc(gl, "gTextureSampler");
         }
         {
+            const COLOR_LUT_FRAG_SRC: &[u8] = b"\
+uniform sampler2D gTextureSampler;\n\
+uniform sampler2D gColorLutSampler;\n\
+uniform int gLutEnabled;\n\
+uniform int gWaveCount;\n\
+uniform float gWaveAspect;\n\
+uniform vec4 gWaves0;\n\
+uniform vec4 gWaves1;\n\
+uniform vec4 gWaves2;\n\
+uniform vec4 gWaves3;\n\
+\n\
+noperspective in vec2 texCoord;\n\
+noperspective in vec4 vertColor;\n\
+\n\
+out vec4 FragClr;\n\
+void main()\n\
+{\n\
+\tvec2 uv = texCoord;\n\
+\tfloat blurAmt = 0.0;\n\
+\tvec2 blurDir = vec2(0.0);\n\
+\tfloat aspect = max(gWaveAspect, 0.1);\n\
+\tfor(int i = 0; i < 4; ++i)\n\
+\t{\n\
+\t\tif(i >= gWaveCount) break;\n\
+\t\tvec4 w = i == 0 ? gWaves0 : (i == 1 ? gWaves1 : (i == 2 ? gWaves2 : gWaves3));\n\
+\t\tvec2 diff = uv - w.xy;\n\
+\t\tvec2 scaled = vec2(diff.x * aspect, diff.y);\n\
+\t\tfloat dist = length(scaled);\n\
+\t\tfloat ringW = max(w.z * 0.34, 0.014);\n\
+\t\tfloat delta = dist - w.z;\n\
+\t\tfloat band = exp(-(delta * delta) / (ringW * ringW));\n\
+\t\tfloat ripple = cos(clamp(delta / ringW, -1.5, 1.5) * 1.5707963);\n\
+\t\tfloat effect = band * max(ripple, 0.0);\n\
+\t\tif(dist > 0.0005 && effect > 0.001)\n\
+\t\t{\n\
+\t\t\tvec2 n = scaled / dist;\n\
+\t\t\tvec2 uvDir = vec2(n.x / aspect, n.y);\n\
+\t\t\tuv -= uvDir * (effect * w.w);\n\
+\t\t\tblurAmt += effect * (w.w * 0.35);\n\
+\t\t\tblurDir += uvDir * effect;\n\
+\t\t}\n\
+\t}\n\
+\tuv = clamp(uv, vec2(0.001), vec2(0.999));\n\
+\tvec4 src = texture(gTextureSampler, uv);\n\
+\tif(blurAmt > 0.0005)\n\
+\t{\n\
+\t\tvec2 bStep = normalize(blurDir + vec2(0.0001)) * blurAmt;\n\
+\t\tvec2 pStep = vec2(-bStep.y, bStep.x) * 0.65;\n\
+\t\tsrc.rgb = src.rgb * 0.32\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv + bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv - bStep, vec2(0.001), vec2(0.999))).rgb * 0.22\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv + pStep, vec2(0.001), vec2(0.999))).rgb * 0.12\n\
+\t\t\t+ texture(gTextureSampler, clamp(uv - pStep, vec2(0.001), vec2(0.999))).rgb * 0.12;\n\
+\t}\n\
+\tif(gLutEnabled != 0)\n\
+\t{\n\
+\t\tvec3 c = clamp(src.rgb, 0.0, 1.0);\n\
+\t\tfloat rCoord = c.r * 31.0;\n\
+\t\tfloat gCoord = c.g * 31.0;\n\
+\t\tfloat bCoord = c.b * 31.0;\n\
+\t\tfloat b0 = floor(bCoord);\n\
+\t\tfloat b1 = min(b0 + 1.0, 31.0);\n\
+\t\tfloat bFrac = bCoord - b0;\n\
+\t\tfloat v = (gCoord + 0.5) / 32.0;\n\
+\t\tfloat u0 = (b0 * 32.0 + rCoord + 0.5) / 1024.0;\n\
+\t\tfloat u1 = (b1 * 32.0 + rCoord + 0.5) / 1024.0;\n\
+\t\tvec3 s0 = texture(gColorLutSampler, vec2(u0, v)).rgb;\n\
+\t\tvec3 s1 = texture(gColorLutSampler, vec2(u1, v)).rgb;\n\
+\t\tsrc.rgb = mix(s0, s1, bFrac);\n\
+\t}\n\
+\tFragClr = src * vertColor;\n\
+}\n";
+            compiler.clear_defines();
+            let vs = Shader::load(
+                gl,
+                &compiler,
+                storage,
+                "shader/prim.vert",
+                glow::VERTEX_SHADER,
+            );
+            let fs = Shader::from_bytes(
+                gl,
+                &compiler,
+                "color_lut.frag",
+                COLOR_LUT_FRAG_SRC,
+                glow::FRAGMENT_SHADER,
+            );
+            let prog = &mut p.color_lut;
+            link_pair(gl, &mut prog.tw.program, &vs, &fs);
+            st.use_program(gl, &prog.tw.program);
+            prog.tw.loc_pos = prog.tw.program.uniform_loc(gl, "gPos");
+            prog.tw.loc_texture_sampler = prog.tw.program.uniform_loc(gl, "gTextureSampler");
+            prog.loc_lut_sampler = prog.tw.program.uniform_loc(gl, "gColorLutSampler");
+            prog.loc_lut_enabled = prog.tw.program.uniform_loc(gl, "gLutEnabled");
+            prog.loc_wave_count = prog.tw.program.uniform_loc(gl, "gWaveCount");
+            prog.loc_wave_aspect = prog.tw.program.uniform_loc(gl, "gWaveAspect");
+            prog.loc_waves = [
+                prog.tw.program.uniform_loc(gl, "gWaves0"),
+                prog.tw.program.uniform_loc(gl, "gWaves1"),
+                prog.tw.program.uniform_loc(gl, "gWaves2"),
+                prog.tw.program.uniform_loc(gl, "gWaves3"),
+            ];
+        }
+        {
             compiler.add_define("TW_MODERN_GL", "");
             let vs = Shader::load(
                 gl,
@@ -1127,6 +1302,432 @@ impl Gl3Processor {
             st.destroy_buffer_container(gl, i, true);
         }
         st.buffer_containers.clear();
+        self.destroy_motion_blur_textures();
+        self.destroy_color_lut_textures();
+    }
+
+    /// Configures 3D color LUT post-processing (`1024x32` RGBA8) for the OpenGL pass.
+    pub fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        let lut = &mut self.st.color_lut;
+        lut.enabled = enabled && lut_rgba.len() == COLOR_LUT_BYTE_LEN;
+        if !lut.enabled {
+            return;
+        }
+        if version != lut.version || lut.pending_lut.len() != COLOR_LUT_BYTE_LEN {
+            lut.version = version;
+            lut.pending_lut.resize(COLOR_LUT_BYTE_LEN, 255);
+            lut.pending_lut.copy_from_slice(lut_rgba);
+        }
+    }
+
+    /// Configures screen-space jump shockwave distortion rings (`(u, v_top_down, radius_y, amp)`).
+    pub fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        let lut = &mut self.st.color_lut;
+        lut.wave_aspect = aspect.max(0.1);
+        lut.wave_count = waves.len().min(4);
+        for (i, w) in waves.iter().take(4).enumerate() {
+            // convert top-down screen uv to opengl bottom-left uv
+            lut.waves[i] = [w[0], 1.0 - w[1], w[2], w[3]];
+        }
+    }
+
+    /// Configures frame-blending motion blur (`strength` in `0..=95`).
+    pub fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        self.st.motion_blur.enabled = enabled && strength > 0;
+        self.st.motion_blur.strength = strength.clamp(0, 95);
+    }
+
+    /// Runs pre-swap post-processing passes (motion blur, then color LUT / shockwave pass).
+    pub fn before_swap(&mut self) {
+        if self.st.canvas_width == 0 || self.st.canvas_height == 0 {
+            return;
+        }
+        let mb = &mut self.st.motion_blur;
+        let mb_active = mb.enabled && mb.strength > 0;
+        if mb_active != mb.enabled_last_frame {
+            mb.history_valid = false;
+            mb.last_time = None;
+            mb.enabled_last_frame = mb_active;
+        }
+        if mb_active {
+            self.ensure_motion_blur_textures();
+            self.render_motion_blur_gl();
+        }
+        let lut_active =
+            self.st.color_lut.enabled && self.st.color_lut.pending_lut.len() == COLOR_LUT_BYTE_LEN;
+        if lut_active || self.st.color_lut.wave_count > 0 {
+            self.ensure_color_lut_textures();
+            self.render_color_lut_gl();
+        }
+    }
+
+    fn destroy_color_lut_textures(&mut self) {
+        let gl = &self.gl;
+        let lut = &mut self.st.color_lut;
+        for slot in [&mut lut.screen_tex, &mut lut.lut_tex] {
+            if let Some(tex) = slot.take() {
+                // SAFETY: the context is current.
+                unsafe { gl.delete_texture(tex) };
+            }
+        }
+        lut.screen_w = 0;
+        lut.screen_h = 0;
+        lut.uploaded_version = 0;
+    }
+
+    fn ensure_color_lut_textures(&mut self) {
+        let (w, h) = (self.st.canvas_width, self.st.canvas_height);
+        let gl = &self.gl;
+        let lut = &mut self.st.color_lut;
+        if lut.screen_tex.is_some() && (lut.screen_w != w || lut.screen_h != h) {
+            if let Some(tex) = lut.screen_tex.take() {
+                // SAFETY: the context is current.
+                unsafe { gl.delete_texture(tex) };
+            }
+        }
+        if lut.screen_tex.is_none() {
+            lut.screen_tex = create_linear_clamp_tex(gl, glow::RGB as i32, glow::RGB, w as i32, h as i32, None);
+            lut.screen_w = w;
+            lut.screen_h = h;
+        }
+        if lut.lut_tex.is_none() {
+            let init_slice = if lut.pending_lut.len() == COLOR_LUT_BYTE_LEN {
+                Some(lut.pending_lut.as_slice())
+            } else {
+                None
+            };
+            lut.lut_tex = create_linear_clamp_tex(
+                gl,
+                glow::RGBA as i32,
+                glow::RGBA,
+                COLOR_LUT_TEX_WIDTH,
+                COLOR_LUT_TEX_HEIGHT,
+                init_slice,
+            );
+            lut.uploaded_version = if init_slice.is_some() { lut.version } else { 0 };
+        } else if lut.uploaded_version != lut.version && lut.pending_lut.len() == COLOR_LUT_BYTE_LEN {
+            if let Some(tex) = lut.lut_tex {
+                // SAFETY: the context is current and `pending_lut` holds `1024*32*4` bytes.
+                unsafe {
+                    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                    gl.tex_sub_image_2d(
+                        glow::TEXTURE_2D,
+                        0,
+                        0,
+                        0,
+                        COLOR_LUT_TEX_WIDTH,
+                        COLOR_LUT_TEX_HEIGHT,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        PixelUnpackData::Slice(Some(&lut.pending_lut)),
+                    );
+                    gl.bind_texture(glow::TEXTURE_2D, None);
+                }
+                lut.uploaded_version = lut.version;
+            }
+        }
+    }
+
+    fn render_color_lut_gl(&mut self) {
+        let Some(screen_tex) = self.st.color_lut.screen_tex else {
+            return;
+        };
+        let Some(lut_tex) = self.st.color_lut.lut_tex else {
+            return;
+        };
+        let (vx, vy) = (self.st.viewport_x, self.st.viewport_y);
+        let (tex_w, tex_h) = (self.st.color_lut.screen_w as i32, self.st.color_lut.screen_h as i32);
+        let gl = &self.gl;
+        // SAFETY: the context is current.
+        unsafe {
+            gl.viewport(vx, vy, tex_w, tex_h);
+            gl.disable(glow::BLEND);
+            if self.st.last_clip_enable {
+                gl.disable(glow::SCISSOR_TEST);
+                self.st.last_clip_enable = false;
+            }
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_sampler(0, None);
+            gl.bind_texture(glow::TEXTURE_2D, Some(screen_tex));
+            gl.copy_tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, vx, vy, tex_w, tex_h);
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_sampler(1, None);
+            gl.bind_texture(glow::TEXTURE_2D, Some(lut_tex));
+            gl.active_texture(glow::TEXTURE0);
+        }
+
+        self.st.use_program(&self.gl, &self.programs.color_lut.tw.program);
+        let prog = &mut self.programs.color_lut;
+        let lut_enabled = i32::from(
+            self.st.color_lut.enabled && self.st.color_lut.pending_lut.len() == COLOR_LUT_BYTE_LEN,
+        );
+        let wave_count = self.st.color_lut.wave_count as i32;
+        let wave_aspect = self.st.color_lut.wave_aspect;
+        let waves = self.st.color_lut.waves;
+        let identity_pos: [f32; 8] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        // SAFETY: the context is current.
+        unsafe {
+            self.gl.uniform_matrix_4x2_f32_slice(prog.tw.loc_pos.as_ref(), true, &identity_pos);
+            prog.tw.last_screen_tl = Vec2::default();
+            prog.tw.last_screen_br = Vec2::default();
+            set_uniform_i32(&self.gl, &prog.tw.loc_texture_sampler, 0);
+            prog.tw.last_texture_sampler = -1;
+            set_uniform_i32(&self.gl, &prog.loc_lut_sampler, 1);
+            set_uniform_i32(&self.gl, &prog.loc_lut_enabled, lut_enabled);
+            set_uniform_i32(&self.gl, &prog.loc_wave_count, wave_count);
+            set_uniform_f32(&self.gl, &prog.loc_wave_aspect, wave_aspect);
+            for i in 0..4 {
+                set_uniform_vec4(&self.gl, &prog.loc_waves[i], &waves[i]);
+            }
+        }
+
+        let col = Color8::new(255, 255, 255, 255);
+        let verts = [
+            Vertex { pos: Vec2::new(-1.0, -1.0), tex: Vec2::new(0.0, 0.0), color: col },
+            Vertex { pos: Vec2::new(1.0, -1.0), tex: Vec2::new(1.0, 0.0), color: col },
+            Vertex { pos: Vec2::new(1.0, 1.0), tex: Vec2::new(1.0, 1.0), color: col },
+            Vertex { pos: Vec2::new(-1.0, 1.0), tex: Vec2::new(0.0, 1.0), color: col },
+        ];
+        self.upload_stream_buffer_data(
+            PrimitiveType::Quads,
+            bytemuck_slice(&verts),
+            size_of::<Vertex>(),
+            1,
+            false,
+        );
+
+        let stream = self.st.last_stream_buffer;
+        // SAFETY: the context is current.
+        unsafe {
+            self.gl.bind_vertex_array(self.st.primitive_draw_vertex[stream]);
+            if self.st.last_index_buffer_bound[stream] != self.st.quad_draw_index_buffer {
+                self.gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, self.st.quad_draw_index_buffer);
+                self.st.last_index_buffer_bound[stream] = self.st.quad_draw_index_buffer;
+            }
+            self.gl.draw_elements(glow::TRIANGLES, 6, glow::UNSIGNED_INT, 0);
+            self.st.last_stream_buffer = if stream + 1 >= MAX_STREAM_BUFFER_COUNT { 0 } else { stream + 1 };
+            self.gl.active_texture(glow::TEXTURE1);
+            self.gl.bind_texture(glow::TEXTURE_2D, None);
+            self.gl.active_texture(glow::TEXTURE0);
+            self.gl.bind_texture(glow::TEXTURE_2D, None);
+            self.gl.enable(glow::BLEND);
+        }
+        self.st.last_blend_mode = BlendMode::None;
+    }
+
+    fn destroy_motion_blur_textures(&mut self) {
+        let gl = &self.gl;
+        let mb = &mut self.st.motion_blur;
+        for slot in &mut mb.textures {
+            if let Some(tex) = slot.take() {
+                // SAFETY: the context is current.
+                unsafe { gl.delete_texture(tex) };
+            }
+        }
+        mb.tex_width = 0;
+        mb.tex_height = 0;
+        mb.read_index = 0;
+        mb.history_valid = false;
+        mb.last_time = None;
+    }
+
+    fn ensure_motion_blur_textures(&mut self) {
+        let (w, h) = (self.st.canvas_width, self.st.canvas_height);
+        let mb = &self.st.motion_blur;
+        if mb.textures[0].is_some()
+            && mb.textures[1].is_some()
+            && mb.tex_width == w
+            && mb.tex_height == h
+        {
+            return;
+        }
+        self.destroy_motion_blur_textures();
+        let gl = &self.gl;
+        let mb = &mut self.st.motion_blur;
+        mb.tex_width = w;
+        mb.tex_height = h;
+        for slot in &mut mb.textures {
+            // SAFETY: the context is current; allocates an RGB texture matching the canvas size.
+            unsafe {
+                if let Ok(tex) = gl.create_texture() {
+                    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                    gl.tex_parameter_i32(
+                        glow::TEXTURE_2D,
+                        glow::TEXTURE_MIN_FILTER,
+                        glow::LINEAR as i32,
+                    );
+                    gl.tex_parameter_i32(
+                        glow::TEXTURE_2D,
+                        glow::TEXTURE_MAG_FILTER,
+                        glow::LINEAR as i32,
+                    );
+                    gl.tex_parameter_i32(
+                        glow::TEXTURE_2D,
+                        glow::TEXTURE_WRAP_S,
+                        glow::CLAMP_TO_EDGE as i32,
+                    );
+                    gl.tex_parameter_i32(
+                        glow::TEXTURE_2D,
+                        glow::TEXTURE_WRAP_T,
+                        glow::CLAMP_TO_EDGE as i32,
+                    );
+                    gl.tex_image_2d(
+                        glow::TEXTURE_2D,
+                        0,
+                        glow::RGB as i32,
+                        w as i32,
+                        h as i32,
+                        0,
+                        glow::RGB,
+                        glow::UNSIGNED_BYTE,
+                        PixelUnpackData::Slice(None),
+                    );
+                    *slot = Some(tex);
+                }
+            }
+        }
+        // SAFETY: the context is current.
+        unsafe { gl.bind_texture(glow::TEXTURE_2D, None) };
+        mb.read_index = 0;
+    }
+
+    fn render_motion_blur_gl(&mut self) {
+        let gl = &self.gl;
+        let (read_idx, write_idx, tex_w, tex_h, vx, vy) = {
+            let mb = &self.st.motion_blur;
+            let r = mb.read_index;
+            (
+                r,
+                1 - r,
+                mb.tex_width as i32,
+                mb.tex_height as i32,
+                self.st.viewport_x,
+                self.st.viewport_y,
+            )
+        };
+        let (Some(read_tex), Some(write_tex)) = (
+            self.st.motion_blur.textures[read_idx],
+            self.st.motion_blur.textures[write_idx],
+        ) else {
+            return;
+        };
+
+        // SAFETY: the context is current; framebuffer 0 and valid textures are bound.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            if !self.st.motion_blur.history_valid {
+                gl.bind_texture(glow::TEXTURE_2D, Some(read_tex));
+                gl.copy_tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, vx, vy, tex_w, tex_h);
+                gl.bind_texture(glow::TEXTURE_2D, Some(write_tex));
+                gl.copy_tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, vx, vy, tex_w, tex_h);
+                gl.bind_texture(glow::TEXTURE_2D, None);
+                self.st.motion_blur.history_valid = true;
+                return;
+            }
+        }
+
+        let now = Instant::now();
+        let frame_time = self
+            .st
+            .motion_blur
+            .last_time
+            .map_or(1.0 / 60.0, |prev| (now - prev).as_secs_f32())
+            .clamp(0.001, 0.1);
+        self.st.motion_blur.last_time = Some(now);
+        let t = (self.st.motion_blur.strength.clamp(0, 95) as f32) / 95.0;
+        let ref_alpha_60 = (t * t * 0.58).clamp(0.0, 0.999);
+        let blend_alpha = if ref_alpha_60 > 0.0 {
+            ref_alpha_60.powf(frame_time * 60.0)
+        } else {
+            0.0
+        };
+        if blend_alpha <= 0.0 {
+            return;
+        }
+
+        // SAFETY: the context is current.
+        unsafe {
+            gl.viewport(vx, vy, tex_w, tex_h);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            if self.st.last_clip_enable {
+                gl.disable(glow::SCISSOR_TEST);
+                self.st.last_clip_enable = false;
+            }
+        }
+
+        self.st
+            .use_program(&self.gl, &self.programs.primitive_textured.program);
+        let prog = &mut self.programs.primitive_textured;
+        let identity_pos: [f32; 8] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        // SAFETY: the context is current.
+        unsafe {
+            self.gl
+                .uniform_matrix_4x2_f32_slice(prog.loc_pos.as_ref(), true, &identity_pos);
+            prog.last_screen_tl = Vec2::default();
+            prog.last_screen_br = Vec2::default();
+            self.gl.bind_sampler(0, None);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(read_tex));
+            set_uniform_i32(&self.gl, &prog.loc_texture_sampler, 0);
+            prog.last_texture_sampler = -1;
+        }
+
+        let alpha = (blend_alpha * 255.0).round() as u8;
+        let col = Color8::new(255, 255, 255, alpha);
+        let verts = [
+            Vertex {
+                pos: Vec2::new(-1.0, -1.0),
+                tex: Vec2::new(0.0, 0.0),
+                color: col,
+            },
+            Vertex {
+                pos: Vec2::new(1.0, -1.0),
+                tex: Vec2::new(1.0, 0.0),
+                color: col,
+            },
+            Vertex {
+                pos: Vec2::new(1.0, 1.0),
+                tex: Vec2::new(1.0, 1.0),
+                color: col,
+            },
+            Vertex {
+                pos: Vec2::new(-1.0, 1.0),
+                tex: Vec2::new(0.0, 1.0),
+                color: col,
+            },
+        ];
+        self.upload_stream_buffer_data(
+            PrimitiveType::Quads,
+            bytemuck_slice(&verts),
+            size_of::<Vertex>(),
+            1,
+            false,
+        );
+
+        let stream = self.st.last_stream_buffer;
+        // SAFETY: the context is current.
+        unsafe {
+            self.gl
+                .bind_vertex_array(self.st.primitive_draw_vertex[stream]);
+            if self.st.last_index_buffer_bound[stream] != self.st.quad_draw_index_buffer {
+                self.gl
+                    .bind_buffer(glow::ELEMENT_ARRAY_BUFFER, self.st.quad_draw_index_buffer);
+                self.st.last_index_buffer_bound[stream] = self.st.quad_draw_index_buffer;
+            }
+            self.gl.draw_elements(glow::TRIANGLES, 6, glow::UNSIGNED_INT, 0);
+            self.st.last_stream_buffer = if stream + 1 >= MAX_STREAM_BUFFER_COUNT {
+                0
+            } else {
+                stream + 1
+            };
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(write_tex));
+            self.gl
+                .copy_tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, vx, vy, tex_w, tex_h);
+            self.gl.bind_texture(glow::TEXTURE_2D, None);
+        }
+        self.st.motion_blur.read_index = write_idx;
+        self.st.last_blend_mode = BlendMode::None;
     }
 
     /// `RunCommand`: processes one command of the stream. Commands of the

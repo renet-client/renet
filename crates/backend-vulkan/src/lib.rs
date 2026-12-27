@@ -812,6 +812,20 @@ impl VulkanBackend {
         cstr_to_string(unsafe { ffi::renet_vk_fatal_error(self.ctx) })
     }
 
+    pub fn set_motion_blur(&mut self, enabled: bool, strength: i32) {
+        unsafe { ffi::renet_vk_set_motion_blur(u8::from(enabled), strength) };
+    }
+
+    pub fn set_color_lut(&mut self, enabled: bool, version: u64, lut_rgba: &[u8]) {
+        unsafe {
+            ffi::renet_vk_set_color_lut(u8::from(enabled), version, lut_rgba.as_ptr(), lut_rgba.len())
+        };
+    }
+
+    pub fn set_shockwaves(&mut self, aspect: f32, waves: &[[f32; 4]]) {
+        unsafe { ffi::renet_vk_set_shockwaves(aspect, waves.as_ptr(), waves.len()) };
+    }
+
     pub fn take_warnings(&mut self) -> Option<Vec<String>> {
         if self.warnings_taken {
             return None;
@@ -861,6 +875,7 @@ mod tests {
         let required = [
             "shader/vulkan/prim.vert.spv",
             "shader/vulkan/prim.frag.spv",
+            "shader/vulkan/color_lut.frag.spv",
             "shader/vulkan/prim_textured.vert.spv",
             "shader/vulkan/prim_textured.frag.spv",
             "shader/vulkan/prim3d.vert.spv",

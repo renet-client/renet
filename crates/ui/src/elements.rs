@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use renet_graphics::{ColorRgba, Graphics, Vec2};
 use renet_text::{
-    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_OUTLINE_COLOR, TextBoundingBox, TextContainerIndex,
-    TextCursor, TextRender,
+    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_OUTLINE_COLOR, TextBoundingBox, TextColorSplit,
+    TextContainerIndex, TextCursor, TextRender,
 };
 
 use crate::color::with_multiplied_alpha;
@@ -164,6 +164,7 @@ pub struct CachedText {
     font_size: f32,
     line_width: f32,
     cursor_flags: i32,
+    has_color_splits: bool,
     bounding_box: TextBoundingBox,
     max_character_height: f32,
     aligned_font_size: f32,
@@ -177,6 +178,7 @@ impl Default for CachedText {
             font_size: -1.0,
             line_width: -1.0,
             cursor_flags: 0,
+            has_color_splits: false,
             bounding_box: TextBoundingBox {
                 x: 0.0,
                 y: 0.0,
@@ -204,10 +206,38 @@ impl CachedText {
         line_width: f32,
         cursor_flags: i32,
     ) {
-        if self.font_size == font_size
+        self.update_with_splits(
+            gfx,
+            text_render,
+            text,
+            font_size,
+            line_width,
+            cursor_flags,
+            &[],
+            false,
+        );
+    }
+
+    /// Updates cached text with optional per-character color splits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_with_splits(
+        &mut self,
+        gfx: &mut Graphics,
+        text_render: &mut TextRender,
+        text: &str,
+        font_size: f32,
+        line_width: f32,
+        cursor_flags: i32,
+        color_splits: &[TextColorSplit],
+        force_refresh: bool,
+    ) {
+        let want_splits = !color_splits.is_empty();
+        if !force_refresh
+            && self.font_size == font_size
             && self.line_width == line_width
             && self.cursor_flags == cursor_flags
             && self.text == text
+            && self.has_color_splits == want_splits
         {
             return;
         }
@@ -220,11 +250,13 @@ impl CachedText {
         self.font_size = font_size;
         self.line_width = line_width;
         self.cursor_flags = cursor_flags;
+        self.has_color_splits = want_splits;
 
         let mut cursor = TextCursor {
             font_size,
             line_width,
             flags: cursor_flags,
+            color_splits: color_splits.to_vec(),
             ..TextCursor::default()
         };
 
@@ -282,6 +314,7 @@ impl CachedText {
         self.font_size = -1.0;
         self.line_width = -1.0;
         self.cursor_flags = 0;
+        self.has_color_splits = false;
         self.bounding_box = TextBoundingBox {
             x: 0.0,
             y: 0.0,

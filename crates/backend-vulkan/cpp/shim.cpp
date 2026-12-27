@@ -909,6 +909,21 @@ void renet_vk_cmd_swap(VkShimContext *pCtx)
 	RunSingleCommand(pCtx, pCmd);
 }
 
+void renet_vk_set_motion_blur(uint8_t Enabled, int32_t Strength)
+{
+	VulkanSetMotionBlur(Enabled != 0, Strength);
+}
+
+void renet_vk_set_color_lut(uint8_t Enabled, uint64_t Version, const uint8_t *pData, size_t Len)
+{
+	VulkanSetColorLut(Enabled != 0, Version, pData, Len);
+}
+
+void renet_vk_set_shockwaves(float Aspect, const float (*pWaves)[4], size_t Count)
+{
+	VulkanSetShockwaves(Aspect, pWaves, Count);
+}
+
 void renet_vk_cmd_multisampling(
 	VkShimContext *pCtx,
 	uint32_t RequestedCount,

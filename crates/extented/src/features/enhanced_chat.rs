@@ -904,6 +904,32 @@ fn common_prefix_suffix(a: &[char], b: &[char]) -> (usize, usize) {
     (prefix, suffix)
 }
 
+/// Returns true when the chat input starts with `/c` or `/w` (whisper/converse command).
+pub fn chat_input_is_whisper_cmd(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 2 || bytes[0] != b'/' {
+        return false;
+    }
+    let cmd = bytes[1].to_ascii_lowercase();
+    if cmd != b'c' && cmd != b'w' {
+        return false;
+    }
+    trimmed[2..]
+        .chars()
+        .next()
+        .is_none_or(char::is_whitespace)
+}
+
+/// Returns whether the outgoing `PLAYERFLAG_CHATTING` flag should be suppressed.
+pub fn should_hide_chat_status(
+    hide_enabled: bool,
+    commands_only: bool,
+    input_text: &str,
+) -> bool {
+    hide_enabled && (!commands_only || chat_input_is_whisper_cmd(input_text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -926,6 +952,26 @@ mod tests {
             strip_chat_prefixes(ENHANCED_CHAT_CLIENT_MSG, false, true, "— ", "— hi"),
             ("", "hi")
         );
+    }
+
+    #[test]
+    fn whisper_command_detection_and_hide_chat_status_work() {
+        assert!(!chat_input_is_whisper_cmd(""));
+        assert!(!chat_input_is_whisper_cmd("hello /c"));
+        assert!(!chat_input_is_whisper_cmd("/clear"));
+        assert!(!chat_input_is_whisper_cmd("/who"));
+        assert!(chat_input_is_whisper_cmd("/c"));
+        assert!(chat_input_is_whisper_cmd("/c "));
+        assert!(chat_input_is_whisper_cmd("/c player hi"));
+        assert!(chat_input_is_whisper_cmd("  /w "));
+        assert!(chat_input_is_whisper_cmd("/W player msg"));
+
+        assert!(!should_hide_chat_status(false, false, "/w nick"));
+        assert!(should_hide_chat_status(true, false, "hello"));
+        assert!(!should_hide_chat_status(true, true, "hello"));
+        assert!(!should_hide_chat_status(true, true, ""));
+        assert!(should_hide_chat_status(true, true, "/c hello"));
+        assert!(should_hide_chat_status(true, true, "/w"));
     }
 
     #[test]

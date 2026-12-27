@@ -48,6 +48,36 @@ impl Menus {
         ui.map_screen();
         ui.ui.set_mouse_slow(false);
 
+        let show_menu_3d = ctx.gs.extented.particles_3d != 0
+            && ctx.gs.extented.particles_3d_in_menu != 0
+            && (client_state == ClientState::Offline || self.menu_active);
+        if show_menu_3d {
+            let screen = ui.screen();
+            let mouse = ui.ui.mouse_pos();
+            let dt = ctx.client.render_frame_time();
+            let ext = ctx.gs.extented.clone();
+            let cursor_pos = if ext.particles_3d_cursor_physics != 0 {
+                Some(renet_game::vmath::Vec2::new(mouse.x, mouse.y))
+            } else {
+                None
+            };
+            ctx.gs.particles_3d.menu.update_and_render(
+                ui.gfx,
+                dt,
+                screen,
+                screen,
+                renet_game::vmath::Vec2::new(
+                    screen.x + screen.w * 0.5,
+                    screen.y + screen.h * 0.5,
+                ),
+                None,
+                cursor_pos,
+                &ext,
+            );
+        } else {
+            ctx.gs.particles_3d.menu.reset();
+        }
+
         if self.render_frame == 0 {
             self.refresh_browser_tab(ctx, true);
             self.render_frame += 1;

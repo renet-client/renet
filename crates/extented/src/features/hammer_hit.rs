@@ -3,10 +3,14 @@
 use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 
-use renet_game::vmath::{Vec2, normalize};
+use renet_game::vmath::Vec2;
 use renet_graphics::{ColorRgba, FreeformItem, Graphics};
 
 use super::info_panel::unpack_hsla_color;
+use super::vector_fx::{
+    draw_vector_snowflake, draw_vector_star, emit_diamond, emit_rotated_quad, emit_segment_quad,
+    hash01, mix_white,
+};
 use crate::config::ExtentedConfig;
 
 pub const HAMMER_HIT_STYLE_NOVA: i32 = 0;
@@ -14,6 +18,7 @@ pub const HAMMER_HIT_STYLE_MAGIC_CIRCLE: i32 = 1;
 pub const HAMMER_HIT_STYLE_PARTICLES: i32 = 2;
 pub const HAMMER_HIT_STYLE_BLACKHOLE: i32 = 3;
 pub const HAMMER_HIT_STYLE_SLASH: i32 = 4;
+pub const HAMMER_HIT_STYLE_NEW_YEAR: i32 = 5;
 
 pub const HAMMER_HIT_COLOR_ATTACKER: i32 = 0;
 pub const HAMMER_HIT_COLOR_VICTIM: i32 = 1;
@@ -54,12 +59,13 @@ impl HammerHitFxTracker {
             self.hits.pop_front();
         }
         self.next_seed = self.next_seed.wrapping_add(0x9E37_79B9);
-        let style = style.clamp(0, 4);
+        let style = style.clamp(0, 5);
         let duration = match style {
             HAMMER_HIT_STYLE_MAGIC_CIRCLE => 0.56,
             HAMMER_HIT_STYLE_PARTICLES => 0.48,
             HAMMER_HIT_STYLE_BLACKHOLE => 0.50,
             HAMMER_HIT_STYLE_SLASH => 0.34,
+            HAMMER_HIT_STYLE_NEW_YEAR => 0.62,
             _ => 0.40,
         };
         self.hits.push_back(ActiveHammerHit {
@@ -117,6 +123,7 @@ impl HammerHitFxTracker {
                 HAMMER_HIT_STYLE_PARTICLES => render_particle_burst(gfx, hit, t, scale, col),
                 HAMMER_HIT_STYLE_BLACKHOLE => render_blackhole(gfx, hit, t, scale, col),
                 HAMMER_HIT_STYLE_SLASH => render_directional_slash(gfx, hit, t, scale, col),
+                HAMMER_HIT_STYLE_NEW_YEAR => render_new_year(gfx, hit, t, scale, col),
                 _ => render_nova(gfx, hit, t, scale, col),
             }
         }
@@ -580,6 +587,72 @@ fn emit_crescent_slash(
     }
 }
 
+fn render_new_year(gfx: &mut Graphics, hit: &ActiveHammerHit, t: f32, scale: f32, col: ColorRgba) {
+    let ease = 1.0 - (1.0 - t).powf(2.4);
+    let pop = if t < 0.14 { t / 0.14 } else { 1.0 };
+    let fade = (1.0 - t).powf(1.35);
+
+    gfx.texture_clear();
+    gfx.blend_additive();
+    gfx.quads_begin();
+
+    if t < 0.45 {
+        let rf = 1.0 - t / 0.45;
+        let ring_r = scale * (0.14 + 0.92 * ease);
+        emit_polygon_ring(
+            gfx,
+            hit.pos,
+            (ring_r - scale * 0.08 * rf).max(0.8),
+            ring_r,
+            24,
+            0.0,
+            mix_white(col, 0.78, rf * 0.55),
+        );
+        gfx.set_color(mix_white(col, 0.92, rf * 0.75));
+        gfx.draw_circle(hit.pos.x, hit.pos.y, scale * 0.24 * rf, 12);
+    }
+
+    for i in 0..12usize {
+        let seed = hit.seed.wrapping_add((i as u32).wrapping_mul(16_645_251));
+        let h0 = hash01(seed ^ 0xA3C5_9AC3);
+        let h1 = hash01(seed ^ 0x1F2E_3D4C);
+        let h2 = hash01(seed ^ 0x7711_2233);
+        let ang = hit.angle + ((i as f32 + h0 * 0.65) / 12.0) * TAU;
+        let speed = scale * (0.58 + 0.78 * h1);
+        let gravity = Vec2::new(0.0, scale * 0.28 * t * t);
+        let center = hit.pos + Vec2::new(ang.cos(), ang.sin()) * (speed * ease) + gravity;
+        let radius = scale * (0.12 + 0.13 * h2) * pop * (0.35 + 0.65 * fade);
+        let spin = (h0 - 0.5) * 4.5;
+        let rot = h1 * TAU + spin * t;
+        let stroke_w = (radius * 0.16).clamp(1.0, 2.4);
+        let glow = mix_white(col, 0.55, fade * 0.36);
+        let core = mix_white(col, 0.88, fade * 0.92);
+        draw_vector_snowflake(gfx, center, radius, rot, stroke_w, glow, core);
+    }
+
+    for i in 0..10usize {
+        let seed = hit.seed.wrapping_add((i as u32).wrapping_mul(83_492_791));
+        let h0 = hash01(seed ^ 0x517C_C1B7);
+        let h1 = hash01(seed ^ 0x9E37_79B9);
+        let ang = hit.angle + h0 * TAU;
+        let dist = scale * (0.28 + 1.08 * h1) * ease;
+        let center = hit.pos + Vec2::new(ang.cos(), ang.sin()) * dist;
+        let star_r = scale * (0.04 + 0.045 * h0) * (1.0 - t * 0.7);
+        let twinkle = 0.6 + 0.4 * (t * TAU * 3.0 + h0 * 10.0).sin();
+        draw_vector_star(
+            gfx,
+            center,
+            star_r,
+            h1 * PI,
+            mix_white(col, 0.65, fade * 0.28 * twinkle),
+            mix_white(col, 0.92, fade * 0.85 * twinkle),
+        );
+    }
+
+    gfx.quads_end();
+    gfx.blend_normal();
+}
+
 fn emit_polygon_ring(
     gfx: &mut Graphics,
     center: Vec2,
@@ -605,65 +678,6 @@ fn emit_polygon_ring(
     }
 }
 
-fn emit_segment_quad(gfx: &mut Graphics, a: Vec2, b: Vec2, width: f32, col: ColorRgba) {
-    let dir = normalize(b - a);
-    if dir.x == 0.0 && dir.y == 0.0 {
-        return;
-    }
-    let perp = Vec2::new(-dir.y, dir.x) * (width * 0.5);
-    let a0 = a + perp;
-    let a1 = a - perp;
-    let b0 = b + perp;
-    let b1 = b - perp;
-    gfx.set_color(col);
-    gfx.quads_draw_freeform(&[FreeformItem::new(b0.x, b0.y, b1.x, b1.y, a0.x, a0.y, a1.x, a1.y)]);
-}
-
-fn emit_diamond(gfx: &mut Graphics, center: Vec2, angle: f32, len: f32, half_w: f32) {
-    let dir = Vec2::new(angle.cos(), angle.sin());
-    let perp = Vec2::new(-dir.y, dir.x);
-    let tip_f = center + dir * len;
-    let tip_b = center - dir * (len * 0.35);
-    let side_l = center + perp * half_w;
-    let side_r = center - perp * half_w;
-    gfx.quads_draw_freeform(&[FreeformItem::new(
-        tip_f.x, tip_f.y, side_r.x, side_r.y, side_l.x, side_l.y, tip_b.x, tip_b.y,
-    )]);
-}
-
-fn emit_rotated_quad(gfx: &mut Graphics, center: Vec2, w: f32, h: f32, angle: f32) {
-    let hw = w * 0.5;
-    let hh = h * 0.5;
-    let (s, c) = angle.sin_cos();
-    let rot = |dx: f32, dy: f32| Vec2::new(center.x + dx * c - dy * s, center.y + dx * s + dy * c);
-    let p0 = rot(-hw, -hh);
-    let p1 = rot(hw, -hh);
-    let p2 = rot(-hw, hh);
-    let p3 = rot(hw, hh);
-    gfx.quads_draw_freeform(&[FreeformItem::new(
-        p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y,
-    )]);
-}
-
-fn mix_white(col: ColorRgba, white_mix: f32, alpha: f32) -> ColorRgba {
-    let m = white_mix.clamp(0.0, 1.0);
-    ColorRgba::new(
-        col.r + (1.0 - col.r) * m,
-        col.g + (1.0 - col.g) * m,
-        col.b + (1.0 - col.b) * m,
-        (col.a * alpha).clamp(0.0, 1.0),
-    )
-}
-
-fn hash01(mut seed: u32) -> f32 {
-    seed ^= seed >> 16;
-    seed = seed.wrapping_mul(0x7FEB_352D);
-    seed ^= seed >> 15;
-    seed = seed.wrapping_mul(0x846C_A68B);
-    seed ^= seed >> 16;
-    (seed >> 8) as f32 / ((1u32 << 24) as f32)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -673,7 +687,7 @@ mod tests {
         let mut tracker = HammerHitFxTracker::default();
         let c = ColorRgba::new(0.2, 0.6, 1.0, 1.0);
         for i in 0..(MAX_ACTIVE_HITS + 10) {
-            tracker.spawn(Vec2::new(i as f32 * 10.0, 0.0), 0.5, c, 1.0, (i % 5) as i32);
+            tracker.spawn(Vec2::new(i as f32 * 10.0, 0.0), 0.5, c, 1.0, (i % 6) as i32);
         }
         assert_eq!(tracker.active_count(), MAX_ACTIVE_HITS);
         tracker.reset();

@@ -24,6 +24,7 @@ pub mod frozen_hammer;
 pub mod frozen_tees;
 pub mod gores;
 mod gores_prediction;
+pub mod gradient;
 pub mod hammer;
 pub mod hammer_hit;
 pub mod hook_wheel;
@@ -42,6 +43,7 @@ pub mod pet;
 pub mod player_indicator;
 pub mod profiles;
 pub mod rgb;
+mod vector_fx;
 pub mod tee_tail;
 pub mod voting_ext;
 pub mod world_prediction;
@@ -68,10 +70,11 @@ pub use bind_wheel::{
     sector_angle_bounds, sector_center_angle,
 };
 pub use camera::{
-    CameraDriftState, DeathTransitionSnapshot, DeathTransitionState, DynamicFovZoom,
-    FreeviewCameraSmoothing, FreeviewSnapshot, SpectatorCameraMode, SpectatorTransitionSnapshot,
-    SpectatorTransitionState, smooth_log_zoom_step, transition_progress,
-    zoom_derivative_on_retarget, zoom_target_base_on_retarget,
+    CameraDriftState, DeathTransitionSnapshot, DeathTransitionState, DummyTransitionSnapshot,
+    DummyTransitionState, DynamicFovZoom, FreeviewCameraSmoothing, FreeviewSnapshot,
+    SpectatorCameraMode, SpectatorTransitionSnapshot, SpectatorTransitionState,
+    smooth_log_zoom_step, transition_progress, zoom_derivative_on_retarget,
+    zoom_target_base_on_retarget,
 };
 pub use desktop_notify::{FreezeAloneTracker, HookedByPlayerTracker, PositionChangeTracker, ScreenTeeFreezeState};
 pub use chat_filter::{
@@ -110,8 +113,9 @@ pub use enhanced_chat::{
     chat_message_accent_color, filter_command_indices, find_hovered_bubble,
     fix_slash_command_layout, format_chat_command_insertion, group_accent_stripes,
     map_token_from_layout, order_selection_points, parse_chat_slash_query, resolve_slash_prefix,
-    strip_chat_prefixes, strip_server_prefix,
+    should_hide_chat_status, strip_chat_prefixes, strip_server_prefix,
 };
+pub use enhanced_chat::{chat_input_is_whisper_cmd};
 pub use fast_input::{
     FastInputState, compute_fast_input_pos, dummy_fast_input, fast_input_subtick,
     fast_input_ticks_ceil,
@@ -155,8 +159,8 @@ pub use hud_weapon_anim::{
 };
 pub use hammer_hit::{
     HAMMER_HIT_COLOR_ATTACKER, HAMMER_HIT_COLOR_CUSTOM, HAMMER_HIT_COLOR_VICTIM,
-    HAMMER_HIT_STYLE_BLACKHOLE, HAMMER_HIT_STYLE_MAGIC_CIRCLE, HAMMER_HIT_STYLE_NOVA,
-    HAMMER_HIT_STYLE_PARTICLES, HAMMER_HIT_STYLE_SLASH, HammerHitFxTracker,
+    HAMMER_HIT_STYLE_BLACKHOLE, HAMMER_HIT_STYLE_MAGIC_CIRCLE, HAMMER_HIT_STYLE_NEW_YEAR,
+    HAMMER_HIT_STYLE_NOVA, HAMMER_HIT_STYLE_PARTICLES, HAMMER_HIT_STYLE_SLASH, HammerHitFxTracker,
 };
 pub use info_panel::{
     ALL_INFO_PANEL_ITEMS, DEFAULT_INFO_PANEL_ACCENT_COLOR, DEFAULT_INFO_PANEL_BG_COLOR,
@@ -179,11 +183,44 @@ pub use jump_height::{
 pub use last_notify::{
     DEFAULT_LAST_NOTIFY_BG_COLOR, DEFAULT_LAST_NOTIFY_TEXT, DEFAULT_LAST_NOTIFY_TEXT_COLOR,
     LastNotifyAnimator, default_last_notify_bg_rgba, find_last_unfrozen_in_team,
-    render_last_notify_bubble, should_show_last_notify,
+    find_last_unfrozen_in_team_filtered, render_last_notify_bubble, should_show_last_notify,
 };
 pub use mention_bubbles::{
     MentionBubble, MentionBubbleFrame, MentionBubblesState,
     should_suppress_mention_for_floating_chat,
+};
+pub use motion_blur::{
+    DEFAULT_MOTION_BLUR_STRENGTH, MAX_MOTION_BLUR_STRENGTH, gl_motion_blur_alpha,
+    motion_blur_enabled, motion_blur_persistence,
+};
+pub mod color_correction;
+pub use color_correction::{
+    COLOR_LUT_BYTES, COLOR_LUT_DIM, COLOR_LUT_HEIGHT, COLOR_LUT_WIDTH, COLOR_PRESET_CINEMA,
+    COLOR_PRESET_CONTRAST, COLOR_PRESET_COOL, COLOR_PRESET_GLOOMY, COLOR_PRESET_MANUAL,
+    COLOR_PRESET_MAX, COLOR_PRESET_MONOCHROME, COLOR_PRESET_NIGHT, COLOR_PRESET_NOIR,
+    COLOR_PRESET_STANDARD, COLOR_PRESET_VIBRANT, COLOR_PRESET_WARM, ColorLutCache,
+    adaptive_grade_for_hour, build_color_lut_rgba, evaluate_color_sample, is_color_pipeline_active,
+};
+pub mod motion_blur;
+pub mod particles_3d;
+pub use particles_3d::{
+    DEFAULT_PARTICLES_3D_COLOR, PARTICLE_3D_COLOR_CUSTOM, PARTICLE_3D_COLOR_RANDOM,
+    PARTICLE_3D_CUBE, PARTICLE_3D_HEART, PARTICLE_3D_MIXED, PARTICLE_3D_SNOWFLAKE,
+    PARTICLE_3D_TARGET_BOTH, PARTICLE_3D_TARGET_CURSOR, PARTICLE_3D_TARGET_OFF,
+    PARTICLE_3D_TARGET_TEE, Particles3DField, Particles3DTracker,
+};
+pub use gradient::{
+    DEFAULT_GRADIENT_COLOR1, DEFAULT_GRADIENT_COLOR2, DEFAULT_GRADIENT_COLOR3,
+    DEFAULT_GRADIENT_COLOR4, GRADIENT_MODE_CUSTOM, GRADIENT_MODE_RAINBOW, GRADIENT_MODE_SKIN,
+    GRADIENT_TARGET_ALL, GRADIENT_TARGET_OTHERS, GRADIENT_TARGET_OWN, animate_phase,
+    applies_to_client, build_animated_color_splits, build_animated_text_splits,
+    phase_changed_enough, sample_rainbow,
+};
+pub mod weapon_lasers;
+pub use weapon_lasers::{
+    DEFAULT_LASER_GLOW_COLOR, DEFAULT_SHOTGUN_GLOW_COLOR, WEAPON_LASER_MODE_CLASSIC,
+    WEAPON_LASER_MODE_CRYSTAL, WEAPON_LASER_MODE_PRISM, WEAPON_LASER_MODE_PULSE,
+    render_custom_weapon_laser,
 };
 pub use nameplates::{
     NAMEPLATE_PING_POS_LEFT, NAMEPLATE_PING_POS_RIGHT, NAMEPLATE_PING_SIGNAL_BARS,
@@ -214,8 +251,9 @@ pub use rgb::{
 };
 pub use tee_tail::{
     TEE_TAIL_COLOR_RGB, TEE_TAIL_COLOR_SOLID, TEE_TAIL_COLOR_SPEED, TEE_TAIL_COLOR_TEE,
-    TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_NEON_GLOW, TEE_TAIL_STYLE_PLASMA_ORBS,
-    TEE_TAIL_STYLE_SIMPLE, TEE_TAIL_STYLE_SPARKLE_PIXELS, TeeTailInput, TeeTailTracker, TrailNode,
+    TEE_TAIL_STYLE_CONSTELLATION, TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_NEON_GLOW,
+    TEE_TAIL_STYLE_NEW_YEAR, TEE_TAIL_STYLE_PLASMA_ORBS, TEE_TAIL_STYLE_SIMPLE,
+    TEE_TAIL_STYLE_SPARKLE_PIXELS, TeeTailInput, TeeTailTracker, TrailNode,
 };
 pub use accidental_press::{
     AirPauseCommandKind, has_solid_surface_below, is_pause_or_spec_chat_command,
@@ -244,4 +282,21 @@ pub use voting_ext::{
     DEFAULT_AUTO_VOTE_FAR_TEXT, QueuedVote, ServerVoteNotice, VoteCallKind, VoteExtTracker,
     find_vote_caller_id, format_auto_vote_far_message, is_map_change_vote,
     is_option_change_vote, parse_server_vote_chat,
+};
+pub mod screen_stretch;
+pub mod shockwave;
+pub mod tee_elastic;
+pub mod weapon_fx;
+pub mod world_glow;
+pub use screen_stretch::{
+    SCREEN_STRETCH_1_1, SCREEN_STRETCH_16_9, SCREEN_STRETCH_16_10, SCREEN_STRETCH_21_9,
+    SCREEN_STRETCH_4_3, SCREEN_STRETCH_5_4, SCREEN_STRETCH_CUSTOM, SCREEN_STRETCH_OFF, StretchScope,
+    stretch_aspect_for_scope, stretch_mouse_dx, target_stretch_aspect,
+};
+pub use shockwave::{MAX_SHOCKWAVES, ShockwaveTracker};
+pub use tee_elastic::TeeElasticState;
+pub use weapon_fx::{PistolFxTracker, pistol_visual_recoil};
+pub use world_glow::{
+    DEFAULT_HOOK_GLOW_COLOR, HOOK_GLOW_TARGET_ALL, HOOK_GLOW_TARGET_OWN, render_hook_glow_chain,
+    resolve_hook_glow_color, should_render_hook_glow,
 };

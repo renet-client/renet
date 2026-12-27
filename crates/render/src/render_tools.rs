@@ -364,6 +364,7 @@ pub struct TeeRenderInfo {
     pub color_body: ColorRgba,
     pub color_feet: ColorRgba,
     pub size: f32,
+    pub stretch: Vec2,
     pub got_air_jump: bool,
     pub tee_render_flags: i32,
     pub feet_flipped: bool,
@@ -383,6 +384,7 @@ impl Default for TeeRenderInfo {
             color_body: white,
             color_feet: white,
             size: 1.0,
+            stretch: Vec2::new(1.0, 1.0),
             got_air_jump: true,
             tee_render_flags: 0,
             feet_flipped: false,
@@ -693,6 +695,8 @@ impl RenderTools {
         let sixup = &info.sixup[config.cl_dummy as usize];
         let is_bot = sixup.bot_texture.is_valid();
         let body_rotation = anim.body.angle * PI * 2.0;
+        let sx = info.stretch.x;
+        let sy = info.stretch.y;
 
         // first pass the outline, second pass the filling
         for pass in 0..2 {
@@ -701,16 +705,17 @@ impl RenderTools {
                 let anim_scale = info.size * 1.0 / 64.0;
                 let base_size = info.size;
                 if filling == 1 {
-                    let body_pos = position + Vec2::new(anim.body.x, anim.body.y) * anim_scale;
-                    let body_item = QuadItem::new(body_pos.x, body_pos.y, base_size, base_size);
+                    let body_pos =
+                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale;
+                    let body_item = QuadItem::new(body_pos.x, body_pos.y, base_size * sx, base_size * sy);
 
                     if is_bot && !outline {
                         // x+0.66, y+0.66 to correct a rendering bug
                         let bot_item = QuadItem::new(
-                            body_pos.x + (2.0 / 3.0) * anim_scale,
-                            body_pos.y + (-16.0 + 2.0 / 3.0) * anim_scale,
-                            base_size,
-                            base_size,
+                            body_pos.x + (2.0 / 3.0) * anim_scale * sx,
+                            body_pos.y + (-16.0 + 2.0 / 3.0) * anim_scale * sy,
+                            base_size * sx,
+                            base_size * sy,
                         );
                         // bot background
                         gfx.texture_set(sixup.bot_texture);
@@ -831,10 +836,10 @@ impl RenderTools {
                         let offset =
                             Vec2::new(direction.x * 0.125, -0.05 + direction.y * 0.10) * base_size;
                         gfx.quads_draw(&mut [QuadItem::new(
-                            body_pos.x + offset.x,
-                            body_pos.y + offset.y,
-                            eye_scale,
-                            h,
+                            body_pos.x + offset.x * sx,
+                            body_pos.y + offset.y * sy,
+                            eye_scale * sx,
+                            h * sy,
                         )]);
                     }
                     gfx.quads_end();
@@ -894,10 +899,10 @@ impl RenderTools {
                 }
 
                 gfx.quads_draw(&mut [QuadItem::new(
-                    position.x + foot.x * anim_scale,
-                    position.y + foot.y * anim_scale,
-                    w,
-                    h,
+                    position.x + foot.x * anim_scale * sx,
+                    position.y + foot.y * anim_scale * sy,
+                    w * sx,
+                    h * sy,
                 )]);
                 gfx.quads_end();
             }
@@ -924,6 +929,9 @@ impl RenderTools {
         };
         let container = self.tee_quad_container_index;
 
+        let sx = info.stretch.x;
+        let sy = info.stretch.y;
+
         // first pass the outline, second pass the filling
         for pass in 0..2 {
             let outline = pass == 0;
@@ -939,7 +947,8 @@ impl RenderTools {
                         info.color_body.b,
                         alpha,
                     );
-                    let body_pos = position + Vec2::new(anim.body.x, anim.body.y) * anim_scale;
+                    let body_pos =
+                        position + Vec2::new(anim.body.x * sx, anim.body.y * sy) * anim_scale;
                     let body_scale = Self::render_tee_body_scale(config, base_size);
                     gfx.texture_set(if outline {
                         skin.body_outline
@@ -951,8 +960,8 @@ impl RenderTools {
                         outline as i32,
                         body_pos.x,
                         body_pos.y,
-                        body_scale,
-                        body_scale,
+                        body_scale * sx,
+                        body_scale * sy,
                     );
 
                     // eyes
@@ -989,18 +998,18 @@ impl RenderTools {
                         gfx.render_quad_container_as_sprite(
                             container,
                             quad_offset + eye_quad_offset,
-                            body_pos.x - eye_separation + offset.x,
-                            body_pos.y + offset.y,
-                            eye_scale / (64.0 * 0.4),
-                            h / (64.0 * 0.4),
+                            body_pos.x + (-eye_separation + offset.x) * sx,
+                            body_pos.y + offset.y * sy,
+                            (eye_scale / (64.0 * 0.4)) * sx,
+                            (h / (64.0 * 0.4)) * sy,
                         );
                         gfx.render_quad_container_as_sprite(
                             container,
                             quad_offset + eye_quad_offset,
-                            body_pos.x + eye_separation + offset.x,
-                            body_pos.y + offset.y,
-                            -eye_scale / (64.0 * 0.4),
-                            h / (64.0 * 0.4),
+                            body_pos.x + (eye_separation + offset.x) * sx,
+                            body_pos.y + offset.y * sy,
+                            (-eye_scale / (64.0 * 0.4)) * sx,
+                            (h / (64.0 * 0.4)) * sy,
                         );
                     }
                 }
@@ -1044,10 +1053,10 @@ impl RenderTools {
                 gfx.render_quad_container_as_sprite(
                     container,
                     quad_offset,
-                    position.x + foot.x * anim_scale,
-                    position.y + foot.y * anim_scale,
-                    w / 64.0,
-                    h / 32.0,
+                    position.x + foot.x * anim_scale * sx,
+                    position.y + foot.y * anim_scale * sy,
+                    (w / 64.0) * sx,
+                    (h / 32.0) * sy,
                 );
             }
         }

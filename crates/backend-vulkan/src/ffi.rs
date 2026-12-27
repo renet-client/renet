@@ -285,6 +285,9 @@ unsafe extern "C" {
         offset: usize,
     );
     pub fn renet_vk_cmd_swap(ctx: *mut VkShimContext);
+    pub fn renet_vk_set_motion_blur(enabled: u8, strength: i32);
+    pub fn renet_vk_set_color_lut(enabled: u8, version: u64, data: *const u8, len: usize);
+    pub fn renet_vk_set_shockwaves(aspect: f32, waves: *const [f32; 4], count: usize);
     pub fn renet_vk_cmd_multisampling(
         ctx: *mut VkShimContext,
         requested_count: u32,

@@ -14,7 +14,10 @@ mod network_input_latency;
 mod notifications;
 mod qol;
 mod visuals;
+mod visuals_bc;
+mod visuals_color;
 mod visuals_extra;
+mod visuals_fx;
 mod widgets;
 
 use bind_wheel::BindWheelUiState;
@@ -27,7 +30,10 @@ use info_panel::InfoPanelUiState;
 use network_input::NetworkInputUiState;
 use notifications::NotificationCenterUiState;
 use qol::{AccidentalPressUiState, ChatTranslationUiState, EnhancedChatUiState};
+use visuals_bc::VisualsBcUiState;
+use visuals_color::VisualsColorUiState;
 use visuals_extra::VisualsExtraUiState;
+use visuals_fx::VisualsFxUiState;
 
 use renet_graphics::{ColorRgba, Corners};
 use renet_ui::{ButtonContainer, ScrollRegion, ScrollRegionParams, UiCtx, UiId, UiRect};
@@ -125,6 +131,14 @@ pub trait ExtentedUiHost {
         alpha: bool,
     );
     fn clear_cursor_draw(&mut self);
+    fn render_weapon_laser_preview(
+        &mut self,
+        _ui: &mut UiCtx<'_>,
+        _rect: &UiRect,
+        _cfg: &ExtentedConfig,
+        _is_shotgun: bool,
+    ) {
+    }
     fn translation_languages(&self) -> Vec<ChatLanguageOption> {
         Vec::new()
     }
@@ -179,6 +193,7 @@ pub struct ExtentedUiState {
     pub(super) hud_last_notify_id: UiId,
     pub(super) hud_last_notify_others_id: UiId,
     pub(super) hud_last_notify_team_only_id: UiId,
+    pub(super) hud_last_notify_ignore_dummy_id: UiId,
     pub(super) hud_last_notify_text: ExtEditBoxState,
     pub(super) hud_last_notify_size: ExtSliderState,
     pub(super) hud_last_notify_text_color: ExtColorPickerState,
@@ -187,6 +202,9 @@ pub struct ExtentedUiState {
     pub(super) hud_last_notify_offset_x: ExtSliderState,
     pub(super) hud_last_notify_offset_y: ExtSliderState,
     visuals_extra: VisualsExtraUiState,
+    visuals_bc: VisualsBcUiState,
+    visuals_color: VisualsColorUiState,
+    visuals_fx: VisualsFxUiState,
     floating_chat: FloatingChatUiState,
     freeze_hook: FreezeHookUiState,
     pub(super) mention_bubbles_id: UiId,
@@ -201,6 +219,7 @@ pub struct ExtentedUiState {
     pub(super) chat_log_muted_id: UiId,
     pub(super) auto_select_hammer_id: UiId,
     pub(super) hide_chat_status_id: UiId,
+    pub(super) hide_chat_status_commands_only_id: UiId,
     pub(super) unpause_on_move_id: UiId,
     pub(super) unpause_on_move_only_frozen_id: UiId,
     pub(super) close_chat_on_move_id: UiId,
@@ -271,6 +290,7 @@ impl Default for ExtentedUiState {
             hud_last_notify_id: UiId::new_unique(),
             hud_last_notify_others_id: UiId::new_unique(),
             hud_last_notify_team_only_id: UiId::new_unique(),
+            hud_last_notify_ignore_dummy_id: UiId::new_unique(),
             hud_last_notify_text: {
                 let s = ExtEditBoxState::default();
                 s.input.set_empty_text(Some(crate::features::DEFAULT_LAST_NOTIFY_TEXT));
@@ -283,6 +303,9 @@ impl Default for ExtentedUiState {
             hud_last_notify_offset_x: ExtSliderState::default(),
             hud_last_notify_offset_y: ExtSliderState::default(),
             visuals_extra: VisualsExtraUiState::default(),
+            visuals_bc: VisualsBcUiState::default(),
+            visuals_color: VisualsColorUiState::default(),
+            visuals_fx: VisualsFxUiState::default(),
             floating_chat: FloatingChatUiState::default(),
             freeze_hook: FreezeHookUiState::default(),
             mention_bubbles_id: UiId::new_unique(),
@@ -297,6 +320,7 @@ impl Default for ExtentedUiState {
             chat_log_muted_id: UiId::new_unique(),
             auto_select_hammer_id: UiId::new_unique(),
             hide_chat_status_id: UiId::new_unique(),
+            hide_chat_status_commands_only_id: UiId::new_unique(),
             unpause_on_move_id: UiId::new_unique(),
             unpause_on_move_only_frozen_id: UiId::new_unique(),
             close_chat_on_move_id: UiId::new_unique(),

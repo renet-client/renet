@@ -23,12 +23,31 @@ pub fn find_last_unfrozen_in_team(
     include_others: bool,
     target_client_id: Option<usize>,
 ) -> Option<usize> {
-    if entries.len() <= 1 {
+    find_last_unfrozen_in_team_filtered(entries, include_others, target_client_id, false, None)
+}
+
+/// Returns the sole unfrozen client ID, optionally excluding the connected dummy from team checks.
+pub fn find_last_unfrozen_in_team_filtered(
+    entries: &[FrozenTeeEntry],
+    include_others: bool,
+    target_client_id: Option<usize>,
+    ignore_dummy: bool,
+    dummy_client_id: Option<usize>,
+) -> Option<usize> {
+    let excluded = if ignore_dummy { dummy_client_id } else { None };
+    let eligible_count = entries
+        .iter()
+        .filter(|e| Some(e.client_id) != excluded)
+        .count();
+    if eligible_count <= 1 {
         return None;
     }
     let mut unfrozen_id: Option<usize> = None;
     let mut unfrozen_count = 0usize;
     for entry in entries {
+        if Some(entry.client_id) == excluded {
+            continue;
+        }
         if !entry.frozen {
             unfrozen_id = Some(entry.client_id);
             unfrozen_count += 1;
@@ -46,17 +65,25 @@ pub fn find_last_unfrozen_in_team(
     unfrozen_id.filter(|&uid| target_client_id == Some(uid))
 }
 
-/// Returns true when the team has >1 players, exactly 1 unfrozen, and team/self filters pass.
+/// Returns true when the team has >1 eligible players, exactly 1 unfrozen, and team/self filters pass.
 pub fn should_show_last_notify(
     cfg: &ExtentedConfig,
     local_team: i32,
     entries: &[FrozenTeeEntry],
     target_client_id: Option<usize>,
+    dummy_client_id: Option<usize>,
 ) -> bool {
     if cfg.hud_last_notify == 0 || (cfg.hud_last_notify_team_only != 0 && local_team == 0) {
         return false;
     }
-    find_last_unfrozen_in_team(entries, cfg.hud_last_notify_others != 0, target_client_id).is_some()
+    find_last_unfrozen_in_team_filtered(
+        entries,
+        cfg.hud_last_notify_others != 0,
+        target_client_id,
+        cfg.hud_last_notify_ignore_dummy != 0,
+        dummy_client_id,
+    )
+    .is_some()
 }
 
 /// Smooth fade animator for the last-alive HUD bubble.
@@ -144,17 +171,24 @@ mod tests {
     #[test]
     fn last_notify_respects_team_count_team_only_and_others_flag() {
         let mut cfg = ExtentedConfig::default();
-        assert!(!should_show_last_notify(&cfg, 1, &[mk(0, false), mk(1, true)], Some(0)));
+        assert!(!should_show_last_notify(
+            &cfg,
+            1,
+            &[mk(0, false), mk(1, true)],
+            Some(0),
+            None,
+        ));
 
         cfg.hud_last_notify = 1;
         // single player team never triggers
-        assert!(!should_show_last_notify(&cfg, 1, &[mk(0, false)], Some(0)));
+        assert!(!should_show_last_notify(&cfg, 1, &[mk(0, false)], Some(0), None));
         // 2 unfrozen players never triggers
         assert!(!should_show_last_notify(
             &cfg,
             1,
             &[mk(0, false), mk(1, false)],
             Some(0),
+            None,
         ));
         // 1 unfrozen teammate triggers when hud_last_notify_others = 1 (default)
         assert!(should_show_last_notify(
@@ -162,6 +196,7 @@ mod tests {
             0,
             &[mk(0, true), mk(1, false)],
             Some(0),
+            None,
         ));
         // only in team filters out team 0
         cfg.hud_last_notify_team_only = 1;
@@ -170,12 +205,14 @@ mod tests {
             0,
             &[mk(0, true), mk(1, false)],
             Some(0),
+            None,
         ));
         assert!(should_show_last_notify(
             &cfg,
             3,
             &[mk(0, true), mk(1, false)],
             Some(0),
+            None,
         ));
         // when hud_last_notify_others = 0, triggers only when target is the unfrozen one
         cfg.hud_last_notify_others = 0;
@@ -184,12 +221,63 @@ mod tests {
             3,
             &[mk(0, true), mk(1, false)],
             Some(0),
+            None,
         ));
         assert!(should_show_last_notify(
             &cfg,
             3,
             &[mk(0, false), mk(1, true)],
             Some(0),
+            None,
+        ));
+    }
+
+    #[test]
+    fn ignore_dummy_suppresses_solo_with_dummy_and_keeps_real_teammates() {
+        let mut cfg = ExtentedConfig {
+            hud_last_notify: 1,
+            hud_last_notify_ignore_dummy: 1,
+            ..ExtentedConfig::default()
+        };
+        // Player (0) alone in team with dummy (1): never shows regardless of who is frozen
+        assert!(!should_show_last_notify(
+            &cfg,
+            5,
+            &[mk(0, false), mk(1, true)],
+            Some(0),
+            Some(1),
+        ));
+        assert!(!should_show_last_notify(
+            &cfg,
+            5,
+            &[mk(0, true), mk(1, false)],
+            Some(0),
+            Some(1),
+        ));
+
+        // Player (0), dummy (1), and teammate (2): excluding dummy leaves [0, 2]
+        assert!(should_show_last_notify(
+            &cfg,
+            5,
+            &[mk(0, false), mk(1, true), mk(2, true)],
+            Some(0),
+            Some(1),
+        ));
+        assert!(!should_show_last_notify(
+            &cfg,
+            5,
+            &[mk(0, false), mk(1, true), mk(2, false)],
+            Some(0),
+            Some(1),
+        ));
+
+        cfg.hud_last_notify_ignore_dummy = 0;
+        assert!(should_show_last_notify(
+            &cfg,
+            5,
+            &[mk(0, false), mk(1, true)],
+            Some(0),
+            Some(1),
         ));
     }
 

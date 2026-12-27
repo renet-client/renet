@@ -46,8 +46,9 @@ use crate::config::{
 };
 use crate::features::{
     DEFAULT_IDENTITY_HIDE_ALIAS, DEFAULT_PET_SKIN, FROZEN_LAYOUT_HORIZONTAL,
-    HAMMER_HIT_COLOR_CUSTOM, TEE_TAIL_COLOR_SOLID, TEE_TAIL_STYLE_HELIX,
-    TEE_TAIL_STYLE_SPARKLE_PIXELS, unpack_hsla_alpha_color, unpack_hsla_color,
+    HAMMER_HIT_COLOR_CUSTOM, TEE_TAIL_COLOR_SOLID, TEE_TAIL_STYLE_CONSTELLATION,
+    TEE_TAIL_STYLE_HELIX, TEE_TAIL_STYLE_NEW_YEAR, TEE_TAIL_STYLE_SPARKLE_PIXELS,
+    unpack_hsla_alpha_color, unpack_hsla_color,
 };
 
 pub(super) struct OutlineKindUiState {
@@ -699,7 +700,10 @@ pub(super) fn render_tee_tail_box(
     let show_color = enabled && cfg.tee_tail_color_mode == TEE_TAIL_COLOR_SOLID;
     let style_rows = if !enabled {
         0
-    } else if cfg.tee_tail_style == TEE_TAIL_STYLE_SPARKLE_PIXELS {
+    } else if matches!(
+        cfg.tee_tail_style,
+        TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_NEW_YEAR | TEE_TAIL_STYLE_CONSTELLATION
+    ) {
         4
     } else if cfg.tee_tail_style == TEE_TAIL_STYLE_HELIX {
         1
@@ -802,13 +806,17 @@ fn render_tee_tail_appearance(
         host.localize("Neon glow"),
         host.localize("Helix"),
         host.localize("Plasma orbs"),
+        host.localize("New Year"),
+        host.localize("Constellation"),
     ];
-    let style_opts: [&str; 5] = [
+    let style_opts: [&str; 7] = [
         &style_opt_strs[0],
         &style_opt_strs[1],
         &style_opt_strs[2],
         &style_opt_strs[3],
         &style_opt_strs[4],
+        &style_opt_strs[5],
+        &style_opt_strs[6],
     ];
     let r_style = next_row(area);
     let mut changed = dropdown_choice(
@@ -913,7 +921,10 @@ fn render_tee_tail_style_options(
     host: &dyn ExtentedUiHost,
 ) -> bool {
     let mut changed = false;
-    if cfg.tee_tail_style == TEE_TAIL_STYLE_SPARKLE_PIXELS {
+    if matches!(
+        cfg.tee_tail_style,
+        TEE_TAIL_STYLE_SPARKLE_PIXELS | TEE_TAIL_STYLE_NEW_YEAR | TEE_TAIL_STYLE_CONSTELLATION
+    ) {
         let r1 = next_row(area);
         changed |= ext_slider(
             ui,
@@ -1411,13 +1422,15 @@ pub(super) fn render_hammer_hit_box(
         host.localize("Particle Burst"),
         host.localize("Blackhole Implosion"),
         host.localize("Directional Slash"),
+        host.localize("New Year"),
     ];
-    let style_opts: [&str; 5] = [
+    let style_opts: [&str; 6] = [
         &style_strs[0],
         &style_strs[1],
         &style_strs[2],
         &style_strs[3],
         &style_strs[4],
+        &style_strs[5],
     ];
     let r2 = next_row(&mut area);
     changed |= dropdown_choice(

@@ -14,7 +14,8 @@ use crate::commands::{
     CMD_CUSTOM_FONT, CMD_EMOTE_WHEEL_ANIM_MODE, CMD_EMOTE_WHEEL_ANIM_MS,
     CMD_EMOTE_WHEEL_HOVER_ANIM_MS, CMD_EMOTE_WHEEL_HOVER_SCALE, CMD_FONT_SIZE, CMD_HAMMER_MODE,
     CMD_HUD_LAST_NOTIFY, CMD_HUD_LAST_NOTIFY_BG_ALPHA, CMD_HUD_LAST_NOTIFY_BG_COLOR,
-    CMD_HUD_LAST_NOTIFY_OFFSET_X, CMD_HUD_LAST_NOTIFY_OFFSET_Y, CMD_HUD_LAST_NOTIFY_OTHERS,
+    CMD_HUD_LAST_NOTIFY_IGNORE_DUMMY, CMD_HUD_LAST_NOTIFY_OFFSET_X,
+    CMD_HUD_LAST_NOTIFY_OFFSET_Y, CMD_HUD_LAST_NOTIFY_OTHERS,
     CMD_HUD_LAST_NOTIFY_SIZE, CMD_HUD_LAST_NOTIFY_TEAM_ONLY, CMD_HUD_LAST_NOTIFY_TEXT,
     CMD_HUD_LAST_NOTIFY_TEXT_COLOR,
     CMD_HUD_WEAPON_ANIM, CMD_HIDE_MENU_STATUS, CMD_MENTION_BUBBLES,
@@ -49,6 +50,20 @@ pub(super) fn render_visuals_tab(
     let mut changed = false;
     changed |= render_font_box(ui, scroll, &mut left, state, cfg, host);
     changed |= render_tee_hammer_box(ui, scroll, &mut left, state, cfg, host);
+    changed |=
+        super::visuals_bc::render_weapon_lasers_box(ui, scroll, &mut left, &mut state.visuals_bc, cfg, host);
+    changed |=
+        super::visuals_fx::render_pistol_fx_box(ui, scroll, &mut left, &mut state.visuals_fx, cfg, host);
+    changed |=
+        super::visuals_fx::render_tee_elastic_box(ui, scroll, &mut left, &mut state.visuals_fx, cfg, host);
+    changed |= super::visuals_fx::render_jump_shockwave_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_fx,
+        cfg,
+        host,
+    );
     changed |= super::visuals_extra::render_hammer_hit_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::jump_height::render_jump_height_box(ui, scroll, &mut left, state, cfg, host);
     changed |=
@@ -57,6 +72,16 @@ pub(super) fn render_visuals_tab(
     changed |= super::visuals_extra::render_pet_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_identity_hide_box(ui, scroll, &mut left, state, cfg, host);
     changed |= super::visuals_extra::render_tee_tail_box(ui, scroll, &mut left, state, cfg, host);
+    changed |=
+        super::visuals_fx::render_hook_glow_box(ui, scroll, &mut right, &mut state.visuals_fx, cfg, host);
+    changed |= super::visuals_fx::render_screen_stretch_box(
+        ui,
+        scroll,
+        &mut right,
+        &mut state.visuals_fx,
+        cfg,
+        host,
+    );
     changed |= super::camera::render_camera_box(
         ui,
         scroll,
@@ -67,8 +92,30 @@ pub(super) fn render_visuals_tab(
     );
     changed |=
         super::visuals_extra::render_player_indicator_box(ui, scroll, &mut left, state, cfg, host);
+    changed |=
+        super::visuals_bc::render_motion_blur_box(ui, scroll, &mut left, &mut state.visuals_bc, cfg, host);
+    changed |= super::visuals_color::render_color_correction_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_color,
+        cfg,
+        host,
+    );
+    changed |= super::visuals_color::render_cvd_box(
+        ui,
+        scroll,
+        &mut left,
+        &mut state.visuals_color,
+        cfg,
+        host,
+    );
     changed |= render_nameplates_box(ui, scroll, &mut right, state, cfg, host);
+    changed |=
+        super::visuals_bc::render_gradient_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= render_menu_box(ui, scroll, &mut right, state, cfg, host);
+    changed |=
+        super::visuals_bc::render_particles_3d_box(ui, scroll, &mut right, &mut state.visuals_bc, cfg, host);
     changed |= super::floating_chat::render_floating_chat_box(
         ui,
         scroll,
@@ -302,7 +349,7 @@ fn render_hud_box(
     host: &mut dyn ExtentedUiHost,
 ) -> bool {
     let last_enabled = cfg.hud_last_notify != 0;
-    let rows = if last_enabled { 11 } else { 2 };
+    let rows = if last_enabled { 12 } else { 2 };
     let (mut box_area, clipped) = begin_section_box(
         ui,
         scroll,
@@ -377,6 +424,18 @@ fn render_hud_box(
         &team_row,
         ROW_HEIGHT,
         &CMD_HUD_LAST_NOTIFY_TEAM_ONLY,
+    );
+
+    let ignore_dummy_row = next_row(&mut box_area);
+    changed |= ext_checkbox(
+        ui,
+        host,
+        state.hud_last_notify_ignore_dummy_id,
+        &host.localize("Ignore dummy"),
+        &mut cfg.hud_last_notify_ignore_dummy,
+        &ignore_dummy_row,
+        ROW_HEIGHT,
+        &CMD_HUD_LAST_NOTIFY_IGNORE_DUMMY,
     );
 
     let text_row = next_row(&mut box_area);

@@ -80,6 +80,7 @@ pub struct Camera {
     freeview_smoothing: renet_extented::FreeviewCameraSmoothing,
     spectator_transition: renet_extented::SpectatorTransitionState,
     death_transition: renet_extented::DeathTransitionState,
+    dummy_transition: renet_extented::DummyTransitionState,
     zoom_smoothing_is_reset: bool,
     smooth_zoom_mode: bool,
     smooth_zoom_value: i32,
@@ -136,6 +137,7 @@ impl Default for Camera {
             freeview_smoothing: renet_extented::FreeviewCameraSmoothing::default(),
             spectator_transition: renet_extented::SpectatorTransitionState::default(),
             death_transition: renet_extented::DeathTransitionState::default(),
+            dummy_transition: renet_extented::DummyTransitionState::default(),
             zoom_smoothing_is_reset: false,
             smooth_zoom_mode: false,
             smooth_zoom_value: 80,
@@ -965,6 +967,29 @@ impl Camera {
             }
         }
 
+        if ext.smooth_dummy_transition != 0 {
+            let dummy_snap = renet_extented::DummyTransitionSnapshot {
+                valid_state: true,
+                dummy_connected: env.dummy_connected,
+                client_state: env.client_state_id,
+                dummy: d,
+                is_demo: env.state_demo,
+            };
+            let (next_center, active) = self.dummy_transition.update(
+                true,
+                ext.smooth_dummy_transition_smoothness,
+                dummy_snap,
+                self.prev_center,
+                self.center,
+                env.render_frame_time,
+            );
+            if active {
+                self.center = next_center;
+            }
+        } else {
+            self.dummy_transition.reset();
+        }
+
         self.prev_center = self.center;
         self.prev_spec_id = spec_id;
 
@@ -980,6 +1005,7 @@ impl Camera {
         self.freeview_smoothing.reset();
         self.spectator_transition.reset();
         self.death_transition.reset();
+        self.dummy_transition.reset();
         self.zoom_smoothing_is_reset = false;
 
         self.zoom = Self::zoom_steps_to_value((cfg.cl_default_zoom - 10) as f32);
@@ -1243,6 +1269,7 @@ impl Component for Camera {
         self.freeview_smoothing.reset();
         self.spectator_transition.reset();
         self.death_transition.reset();
+        self.dummy_transition.reset();
         self.drift.reset();
         self.dynamic_fov.reset();
     }
