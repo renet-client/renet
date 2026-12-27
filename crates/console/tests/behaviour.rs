@@ -105,4 +105,44 @@ fn tab_completion() {
     comp.on_input_changed(&c, "bind spa", 8, false, false);
     let (line, _) = comp.tab(&c, 1, "bind spa", 8, true, false, &src).unwrap();
     assert_eq!(line, "bind space");
+
+    // modifier suggestions on empty key argument
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "bind ", 5, false, false);
+    comp.update_suggestions(&c, "bind ", 5, false, &src);
+    assert_eq!(
+        &comp.argument_suggestions[..4],
+        &["ctrl+", "shift+", "alt+", "gui+"]
+    );
+
+    // partial modifier completion
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "unbind ct", 9, false, false);
+    let (line, _) = comp.tab(&c, 1, "unbind ct", 9, true, false, &src).unwrap();
+    assert_eq!(line, "unbind ctrl+");
+
+    // key and remaining modifier completion after `<modifier>+`
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "unbind ctrl+sp", 14, false, false);
+    let (line, _) = comp
+        .tab(&c, 1, "unbind ctrl+sp", 14, true, false, &src)
+        .unwrap();
+    assert_eq!(line, "unbind ctrl+space");
+
+    let mut comp = Completion::new(CFGFLAG_CLIENT);
+    comp.on_input_changed(&c, "bind ctrl+s", 11, false, false);
+    comp.update_suggestions(&c, "bind ctrl+s", 11, false, &src);
+    assert!(comp.argument_suggestions.contains(&"ctrl+shift+".to_string()));
+    assert!(comp.argument_suggestions.contains(&"ctrl+space".to_string()));
+    assert!(!comp.argument_suggestions.contains(&"ctrl+ctrl+".to_string()));
+
+    // chained modifiers without duplicates and rejection of invalid modifiers
+    let chained = possible_keys("SHIFT+ctrl+");
+    assert!(chained.contains(&"shift+ctrl+alt+".to_string()));
+    assert!(chained.contains(&"shift+ctrl+gui+".to_string()));
+    assert!(chained.contains(&"shift+ctrl+a".to_string()));
+    assert!(!chained.contains(&"shift+ctrl+shift+".to_string()));
+    assert!(!chained.contains(&"shift+ctrl+ctrl+".to_string()));
+    assert!(possible_keys("ctrl+ctrl+").is_empty());
+    assert!(possible_keys("foo+").is_empty());
 }

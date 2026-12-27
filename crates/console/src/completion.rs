@@ -173,14 +173,77 @@ pub fn argument_completion(s: &str) -> (ArgumentCompletionType, i32) {
     none
 }
 
-/// `PossibleKeys`.
+/// `PossibleKeys`, extended with modifier prefixes (`ctrl+`, `shift+`,
+/// `alt+`, `gui+`) and key completion after `modifier+`.
 pub fn possible_keys(s: &str) -> Vec<String> {
-    (KEY_A..KEY_JOY_AXIS_11_RIGHT)
-        .filter(|&k| k != KEY_ESCAPE)
-        .map(|k| KEY_NAMES[k as usize])
-        .filter(|n| !n.starts_with('&') && cstr::find_nocase(n.as_bytes(), s.as_bytes()).is_some())
-        .map(str::to_string)
-        .collect()
+    const MODIFIERS: &[(&str, u8)] = &[
+        ("ctrl", 1 << 0),
+        ("shift", 1 << 1),
+        ("alt", 1 << 2),
+        ("gui", 1 << 3),
+    ];
+
+    let mut used_mask: u8 = 0;
+    let mut prefix = String::new();
+    let key_query = match s.rsplit_once('+') {
+        Some((raw_mods, tail)) => {
+            for part in raw_mods.split('+') {
+                let Some(&(name, bit)) = MODIFIERS
+                    .iter()
+                    .find(|&&(m, _)| part.eq_ignore_ascii_case(m))
+                else {
+                    return Vec::new();
+                };
+                if used_mask & bit != 0 {
+                    return Vec::new();
+                }
+                used_mask |= bit;
+                prefix.push_str(name);
+                prefix.push('+');
+            }
+            tail
+        }
+        None => s,
+    };
+
+    let matches_query = |candidate: &str| {
+        key_query.is_empty()
+            || cstr::find_nocase(candidate.as_bytes(), key_query.as_bytes()).is_some()
+    };
+
+    let mut out = Vec::new();
+    for &(name, bit) in MODIFIERS {
+        if used_mask & bit != 0 {
+            continue;
+        }
+        let mod_with_plus = format!("{name}+");
+        if matches_query(&mod_with_plus) {
+            out.push(format!("{prefix}{mod_with_plus}"));
+        }
+    }
+    for k in KEY_A..KEY_JOY_AXIS_11_RIGHT {
+        if k == KEY_ESCAPE {
+            continue;
+        }
+        let name = KEY_NAMES[k as usize];
+        if !name.starts_with('&') && matches_query(name) {
+            out.push(format!("{prefix}{name}"));
+        }
+    }
+    if !key_query.is_empty() {
+        let prefix_len = prefix.len();
+        let pos = |item: &str| {
+            cstr::find_nocase(item[prefix_len..].as_bytes(), key_query.as_bytes())
+                .map_or(usize::MAX, |p| p)
+        };
+        out.sort_by(|a, b| {
+            pos(a)
+                .cmp(&pos(b))
+                .then(a.len().cmp(&b.len()))
+                .then(cstr::comp_nocase(a.as_bytes(), b.as_bytes()))
+        });
+    }
+    out
 }
 
 /// `SortCompletions`.
@@ -374,7 +437,9 @@ impl Completion {
                 }
                 ArgumentCompletionType::None => Vec::new(),
             };
-            sort_completions(&mut self.argument_suggestions, &arg);
+            if ty != ArgumentCompletionType::Key {
+                sort_completions(&mut self.argument_suggestions, &arg);
+            }
         } else {
             self.argument_suggestions.clear();
         }

@@ -10,14 +10,18 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use renet_console::Config;
 use renet_console::console::Console;
 use renet_console::flags::CFGFLAG_CLIENT;
 use renet_console::keys::{KEY_F5, KEY_R};
-use renet_engine::storage::{Storage, TYPE_ALL, TYPE_SAVE};
+use renet_engine::jobs::{Job, JobCore, JobState};
+use renet_engine::storage::{IOFLAG_READ, Storage, TYPE_ALL, TYPE_SAVE};
 use renet_engine::strutil::utf8_find_nocase;
 use renet_graphics::{ColorRgba, Corners, Graphics, QuadItem, TextureHandle, Vec2};
+use renet_image::ImageInfo;
 use renet_protocol::data::{DATA, IMAGE_ARROW, IMAGE_CURSOR};
 use renet_text::{
     FontPreset, TEXT_RENDER_FLAG_NO_OVERSIZE, TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT,
@@ -26,7 +30,7 @@ use renet_text::{
 };
 use renet_ui::{
     BUTTONFLAG_LEFT, LabelProperties, LineInput, ListBox, PopupMenu, PopupMenuProperties,
-    PopupResult, UiCtx, UiId, UiRect, font_icon,
+    PopupResult, ProgressSpinnerProperties, UiCtx, UiId, UiRect, font_icon,
 };
 
 use super::{Menus, POPUP_NONE, PopupCallback};
@@ -89,22 +93,29 @@ fn custom_asset_index(tab: usize) -> Option<usize> {
     tab.checked_sub(ASSETS_TAB_AUDIO)
 }
 
-/// `SCustomItem` (and `SCustomEntities` with its `m_aImages`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AssetLoadState {
+    Pending,
+    Loading,
+    Ready,
+}
+
+/// `SCustomItem` (and `SCustomEntities` with its preview texture).
 struct CustomItem {
     render_texture: TextureHandle,
     /// `m_aName[50]`.
     name: String,
-    images: Vec<TextureHandle>,
+    load_state: AssetLoadState,
     /// The list box item id (the item's address in the original).
     id: UiId,
 }
 
 impl CustomItem {
-    fn new(name: &str) -> Self {
+    fn new(name: &str, load_state: AssetLoadState) -> Self {
         CustomItem {
             render_texture: TextureHandle::default(),
             name: renet_console::cstr::copy_trunc_str(name, 50),
-            images: Vec::new(),
+            load_state,
             id: UiId::new_unique(),
         }
     }
@@ -115,6 +126,120 @@ impl CustomItem {
         } else {
             &self.name
         }
+    }
+}
+
+struct AssetLoadResult {
+    tex_name: String,
+    image: Option<ImageInfo>,
+    pnglite_incompatible: i32,
+}
+
+struct AssetLoadJob {
+    core: JobCore,
+    tab: usize,
+    item_name: String,
+    storage: Arc<Storage>,
+    result: Mutex<Option<AssetLoadResult>>,
+    aborted: AtomicBool,
+}
+
+impl AssetLoadJob {
+    fn new(tab: usize, item_name: &str, storage: Arc<Storage>) -> Arc<Self> {
+        let job = Arc::new(AssetLoadJob {
+            core: JobCore::new(),
+            tab,
+            item_name: item_name.to_owned(),
+            storage,
+            result: Mutex::new(None),
+            aborted: AtomicBool::new(false),
+        });
+        job.core.set_abortable(true);
+        job
+    }
+
+    fn state_aborted(&self) -> bool {
+        self.core.state() == JobState::Aborted || self.aborted.load(Ordering::SeqCst)
+    }
+
+    fn try_load_path(&self, path: &str) -> Option<AssetLoadResult> {
+        let (file, _) = self.storage.open_file(path, IOFLAG_READ, TYPE_ALL)?;
+        let loaded = renet_image::png::load_png_file(Some(file), path).ok()?;
+        Some(AssetLoadResult {
+            tex_name: path.to_owned(),
+            image: Some(loaded.image),
+            pnglite_incompatible: loaded.pnglite_incompatible,
+        })
+    }
+}
+
+impl Job for AssetLoadJob {
+    fn core(&self) -> &JobCore {
+        &self.core
+    }
+
+    fn abort(&self) -> bool {
+        self.aborted.store(true, Ordering::SeqCst);
+        self.core.abort()
+    }
+
+    fn run(&self) {
+        if self.state_aborted() {
+            return;
+        }
+        let mut loaded = None;
+        if self.tab == ASSETS_TAB_ENTITIES {
+            for mod_name in MOD_ENTITIES_NAMES {
+                if self.state_aborted() {
+                    return;
+                }
+                if self.item_name == "default" {
+                    let path = format!("editor/entities_clear/{mod_name}.png");
+                    if let Some(res) = self.try_load_path(&path) {
+                        loaded = Some(res);
+                        break;
+                    }
+                } else {
+                    let dir_path = format!("assets/entities/{}/{mod_name}.png", self.item_name);
+                    if let Some(res) = self.try_load_path(&dir_path) {
+                        loaded = Some(res);
+                        break;
+                    }
+                    let file_path = format!("assets/entities/{}.png", self.item_name);
+                    if let Some(res) = self.try_load_path(&file_path) {
+                        loaded = Some(res);
+                        break;
+                    }
+                }
+            }
+        } else if self.tab != ASSETS_TAB_AUDIO {
+            let asset_name = ASSET_NAMES[self.tab];
+            let default_filename = default_asset_filename(self.tab);
+            if self.item_name == "default" {
+                loaded = self.try_load_path(default_filename);
+            } else {
+                let file_path = format!("assets/{asset_name}/{}.png", self.item_name);
+                loaded = self.try_load_path(&file_path);
+                if loaded.is_none() && !self.state_aborted() {
+                    let dir_path =
+                        format!("assets/{asset_name}/{}/{default_filename}", self.item_name);
+                    loaded = self.try_load_path(&dir_path);
+                }
+            }
+        }
+        *self.result.lock().unwrap() = loaded;
+    }
+}
+
+struct ActiveAssetJob {
+    tab: usize,
+    item_idx: usize,
+    job: Arc<AssetLoadJob>,
+}
+
+impl Drop for ActiveAssetJob {
+    fn drop(&mut self) {
+        self.job.abort();
     }
 }
 
@@ -271,6 +396,7 @@ pub struct AssetsState {
     suppress_next_select: bool,
     pending_delete: Option<(usize, String)>,
     import_progress: ImportProgressState,
+    active_job: Option<ActiveAssetJob>,
     custom_assets: Rc<RefCell<[String; 3]>>,
 }
 
@@ -295,6 +421,7 @@ impl Default for AssetsState {
             suppress_next_select: false,
             pending_delete: None,
             import_progress: ImportProgressState::default(),
+            active_job: None,
             custom_assets: Rc::new(RefCell::new([
                 String::from("default"),
                 String::from("default"),
@@ -309,69 +436,26 @@ impl AssetsState {
         self.custom_assets.clone()
     }
 
+    fn abort_active_job(&mut self) {
+        if let Some(task) = self.active_job.take() {
+            if let Some(item) = self.lists[task.tab].get_mut(task.item_idx)
+                && item.load_state == AssetLoadState::Loading
+            {
+                item.load_state = AssetLoadState::Pending;
+            }
+        }
+    }
+
     pub(super) fn clear_preview_lists(&mut self, gfx: &mut Graphics) {
+        self.abort_active_job();
         for tab in 0..NUMBER_OF_ASSETS_TABS {
             for item in &mut self.lists[tab] {
-                if tab == ASSETS_TAB_ENTITIES {
-                    for image in &mut item.images {
-                        gfx.unload_texture(image);
-                    }
-                } else {
-                    gfx.unload_texture(&mut item.render_texture);
-                }
+                gfx.unload_texture(&mut item.render_texture);
             }
             self.lists[tab].clear();
             self.search_lists[tab].clear();
             self.custom_list_size[tab] = 0;
             self.init_custom_list[tab] = true;
-        }
-    }
-}
-
-/// `LoadEntities`.
-fn load_entities(item: &mut CustomItem, gfx: &mut Graphics) {
-    item.images = Vec::with_capacity(MOD_ENTITIES_NAMES.len());
-    for mod_name in MOD_ENTITIES_NAMES {
-        let texture = if item.name == "default" {
-            gfx.load_texture(
-                &format!("editor/entities_clear/{mod_name}.png"),
-                TYPE_ALL,
-                0,
-            )
-        } else {
-            let mut t = gfx.load_texture(
-                &format!("assets/entities/{}/{mod_name}.png", item.name),
-                TYPE_ALL,
-                0,
-            );
-            if t.is_null_texture() {
-                t = gfx.load_texture(&format!("assets/entities/{}.png", item.name), TYPE_ALL, 0);
-            }
-            t
-        };
-        item.images.push(texture);
-        if !item.render_texture.is_valid() || item.render_texture.is_null_texture() {
-            item.render_texture = texture;
-        }
-    }
-}
-
-/// `LoadAsset`.
-fn load_asset(item: &mut CustomItem, asset_name: &str, default_filename: &str, gfx: &mut Graphics) {
-    if item.name == "default" {
-        item.render_texture = gfx.load_texture(default_filename, TYPE_ALL, 0);
-    } else {
-        item.render_texture = gfx.load_texture(
-            &format!("assets/{asset_name}/{}.png", item.name),
-            TYPE_ALL,
-            0,
-        );
-        if item.render_texture.is_null_texture() {
-            item.render_texture = gfx.load_texture(
-                &format!("assets/{asset_name}/{}/{default_filename}", item.name),
-                TYPE_ALL,
-                0,
-            );
         }
     }
 }
@@ -629,14 +713,15 @@ pub(crate) fn scan_name_for_tab(name: &str, is_dir: bool, tab: usize) -> Option<
 impl AssetsState {
     /// `ClearCustomItems`.
     fn clear_custom_items(&mut self, ctx: &mut Ctx<'_>, gfx: &mut Graphics, cur_tab: usize) {
+        if self
+            .active_job
+            .as_ref()
+            .is_some_and(|task| task.tab == cur_tab)
+        {
+            self.abort_active_job();
+        }
         for item in &mut self.lists[cur_tab] {
-            if cur_tab == ASSETS_TAB_ENTITIES {
-                for image in &mut item.images {
-                    gfx.unload_texture(image);
-                }
-            } else {
-                gfx.unload_texture(&mut item.render_texture);
-            }
+            gfx.unload_texture(&mut item.render_texture);
         }
         self.lists[cur_tab].clear();
 
@@ -646,23 +731,20 @@ impl AssetsState {
         self.init_custom_list[cur_tab] = true;
     }
 
-    /// `InitAssetList` and the entities variant.
-    fn init_asset_list(&mut self, ctx: &mut Ctx<'_>, gfx: &mut Graphics) {
+    /// Scans the asset directory for the active tab without decoding textures.
+    fn init_asset_list(&mut self, storage: &Storage) {
         let tab = self.cur_custom_tab;
         let asset_name = ASSET_NAMES[tab];
-        let default_filename = default_asset_filename(tab);
+        let initial_state = if tab == ASSETS_TAB_AUDIO {
+            AssetLoadState::Ready
+        } else {
+            AssetLoadState::Pending
+        };
         if self.lists[tab].is_empty() {
-            let mut item = CustomItem::new("default");
-            if tab == ASSETS_TAB_ENTITIES {
-                load_entities(&mut item, gfx);
-            } else if tab != ASSETS_TAB_AUDIO {
-                load_asset(&mut item, asset_name, default_filename, gfx);
-            }
-            self.lists[tab].push(item);
+            self.lists[tab].push(CustomItem::new("default", initial_state));
 
-            // load assets
             let mut names = Vec::new();
-            ctx.client.storage.list_directory(
+            storage.list_directory(
                 TYPE_ALL,
                 &format!("assets/{asset_name}"),
                 &mut |name, is_dir, _| {
@@ -673,13 +755,7 @@ impl AssetsState {
                 },
             );
             for name in names {
-                let mut item = CustomItem::new(&name);
-                if tab == ASSETS_TAB_ENTITIES {
-                    load_entities(&mut item, gfx);
-                } else if tab != ASSETS_TAB_AUDIO {
-                    load_asset(&mut item, asset_name, default_filename, gfx);
-                }
-                self.lists[tab].push(item);
+                self.lists[tab].push(CustomItem::new(&name, initial_state));
             }
             if tab >= ASSETS_TAB_AUDIO {
                 self.lists[tab].sort_by(|a, b| {
@@ -694,6 +770,83 @@ impl AssetsState {
         if self.lists[tab].len() != self.custom_list_size[tab] {
             self.init_custom_list[tab] = true;
         }
+    }
+
+    /// Polls the active background decode job and starts the next pending item.
+    fn step_asset_loading(
+        &mut self,
+        storage: &Arc<Storage>,
+        jobs: &Arc<renet_engine::jobs::JobPool>,
+        gfx: &mut Graphics,
+    ) {
+        let cur = self.cur_custom_tab;
+        if self.active_job.as_ref().is_some_and(|task| task.tab != cur) {
+            self.abort_active_job();
+        }
+        if let Some(task) = self.active_job.take() {
+            if !task.job.core().done() {
+                self.active_job = Some(task);
+                return;
+            }
+            if let Some(item) = self.lists[cur].get_mut(task.item_idx) {
+                let mut res = task.job.result.lock().unwrap().take();
+                if task.job.core().state() == JobState::Done
+                    && let Some(mut loaded) = res.take()
+                    && let Some(image) = loaded.image.take()
+                {
+                    if gfx.warns_pnglite_incompatible_images() && loaded.pnglite_incompatible != 0 {
+                        gfx.add_warning(Graphics::pnglite_warning(
+                            loaded.pnglite_incompatible,
+                            &loaded.tex_name,
+                        ));
+                    }
+                    item.render_texture =
+                        gfx.load_texture_raw_move(image, 0, Some(&loaded.tex_name));
+                } else {
+                    item.render_texture = gfx.null_texture();
+                }
+                item.load_state = AssetLoadState::Ready;
+            }
+        }
+        if cur == ASSETS_TAB_AUDIO {
+            return;
+        }
+        let next_idx = self.search_lists[cur]
+            .iter()
+            .copied()
+            .find(|&idx| {
+                self.lists[cur]
+                    .get(idx)
+                    .is_some_and(|item| item.load_state == AssetLoadState::Pending)
+            })
+            .or_else(|| {
+                self.lists[cur]
+                    .iter()
+                    .position(|item| item.load_state == AssetLoadState::Pending)
+            });
+        if let Some(idx) = next_idx {
+            let item = &mut self.lists[cur][idx];
+            item.load_state = AssetLoadState::Loading;
+            let job = AssetLoadJob::new(cur, &item.name, storage.clone());
+            jobs.add(job.clone());
+            self.active_job = Some(ActiveAssetJob {
+                tab: cur,
+                item_idx: idx,
+                job,
+            });
+        }
+    }
+
+    fn loading_progress(&self, tab: usize) -> (usize, usize) {
+        let total = self.lists[tab].len();
+        if tab == ASSETS_TAB_AUDIO {
+            return (total, total);
+        }
+        let done = self.lists[tab]
+            .iter()
+            .filter(|item| item.load_state == AssetLoadState::Ready)
+            .count();
+        (done, total)
     }
 
     /// `InitSearchList`: returns the size of the full list.
@@ -784,7 +937,7 @@ impl Menus {
             }
         }
 
-        st.init_asset_list(ctx, ui.gfx);
+        st.init_asset_list(&ctx.client.storage);
 
         let cur = st.cur_custom_tab;
         #[cfg(target_os = "android")]
@@ -828,6 +981,7 @@ impl Menus {
             st.init_custom_list[cur] = false;
             st.custom_list_size[cur] = list_size;
         }
+        st.step_asset_loading(&ctx.client.storage, ctx.client.jobs(), ui.gfx);
 
         let mut old_selected = -1;
         let margin = 10.0;
@@ -960,6 +1114,12 @@ impl Menus {
                 );
                 ui.text.set_render_flags(0);
                 ui.text.set_font_preset(FontPreset::DefaultFont);
+            } else if item.load_state != AssetLoadState::Ready {
+                ui.render_progress_spinner(
+                    texture_rect.center(),
+                    10.0,
+                    &ProgressSpinnerProperties::default(),
+                );
             } else if item.render_texture.is_valid() {
                 let (draw_w, draw_h) = if cur == ASSETS_TAB_CURSORS || cur == ASSETS_TAB_ARROWS {
                     (texture_height, texture_height)
@@ -1118,7 +1278,17 @@ impl Menus {
         }
 
         let directory_button = directory_button.h_split_top(5.0).1;
-        let directory_button = directory_button.v_split_right(175.0).1;
+        let (loading_rect, directory_button) = directory_button.v_split_right(175.0);
+        let (done_count, total_count) = st.loading_progress(cur);
+        if done_count < total_count && loading_rect.w >= 60.0 {
+            render_asset_loading_status(
+                ui,
+                loading_rect.v_margin(10.0),
+                done_count,
+                total_count,
+                self.colors.gui,
+            );
+        }
         let (directory_button, reload_button) = directory_button.v_split_right(25.0);
         let directory_button = directory_button.v_split_right(10.0).0;
         #[cfg(target_os = "android")]
@@ -1271,6 +1441,49 @@ fn delete_save_asset(storage: &Storage, tab: usize, name: &str) -> bool {
     match target {
         AssetTarget::File(path) => std::fs::remove_file(path).is_ok(),
         AssetTarget::Dir(path) => std::fs::remove_dir_all(path).is_ok(),
+    }
+}
+
+fn render_asset_loading_status(
+    ui: &mut UiCtx<'_>,
+    rect: UiRect,
+    done: usize,
+    total: usize,
+    gui_color: ColorRgba,
+) {
+    let (top_row, bar_row) = rect.h_split_bottom(3.0);
+    let (spinner_rect, label_rect) = top_row.v_split_left(16.0);
+    let label_rect = label_rect.v_split_left(5.0).1;
+    ui.render_progress_spinner(
+        spinner_rect.center(),
+        6.0,
+        &ProgressSpinnerProperties::default(),
+    );
+    let text = format!("{} ({done}/{total})", localize("Loading…"));
+    ui.do_label(
+        &label_rect,
+        &text,
+        12.0,
+        TEXTALIGN_ML,
+        &LabelProperties::default(),
+    );
+
+    bar_row.draw(ui.gfx, ColorRgba::new(0.0, 0.0, 0.0, 0.45), Corners::ALL, 1.5);
+    let frac = if total > 0 {
+        (done as f32 / total as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if frac > 0.0 {
+        let mut fill = bar_row;
+        fill.w = (bar_row.w * frac).max(bar_row.h.min(bar_row.w));
+        let accent = ColorRgba::new(
+            gui_color.r.max(0.25),
+            gui_color.g.max(0.45),
+            gui_color.b.max(0.70),
+            0.9,
+        );
+        fill.draw(ui.gfx, accent, Corners::ALL, 1.5);
     }
 }
 
@@ -1550,6 +1763,67 @@ mod tests {
         assert!(delete_save_asset(&storage, ASSETS_TAB_AUDIO, "mypack"));
         assert!(!base.join("assets/audio/mypack").exists());
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn assets_scan_is_lazy_and_loads_sequentially() {
+        let base = std::env::temp_dir().join(format!("renet_asset_lazy_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("data/mapres")).unwrap();
+        std::fs::create_dir_all(base.join("assets/cursors")).unwrap();
+        std::fs::write(base.join("assets/cursors/alpha.png"), b"not-a-png").unwrap();
+        std::fs::write(base.join("assets/cursors/beta.png"), b"not-a-png").unwrap();
+
+        let base_str = base.to_string_lossy().into_owned();
+        let argv0 = base.join("renet").to_string_lossy().into_owned();
+        let storage = Arc::new(Storage::create_temp(&base_str, &[&argv0]).expect("temp storage"));
+        let mut pool = renet_engine::jobs::JobPool::new();
+        pool.init(1);
+        let mut jobs = Arc::new(pool);
+        let mut gfx = renet_graphics::Graphics::new(
+            renet_graphics::GfxConfig::default(),
+            Box::new(NullBackend),
+            Some(Box::new(TextStorage(storage.clone()))),
+        );
+
+        let mut st = super::AssetsState::default();
+        st.cur_custom_tab = ASSETS_TAB_CURSORS;
+        st.init_asset_list(&storage);
+        st.init_search_list(ASSETS_TAB_CURSORS);
+        assert_eq!(st.lists[ASSETS_TAB_CURSORS].len(), 3);
+        assert_eq!(st.loading_progress(ASSETS_TAB_CURSORS), (0, 3));
+        assert!(
+            st.lists[ASSETS_TAB_CURSORS]
+                .iter()
+                .all(|item| item.load_state == super::AssetLoadState::Pending)
+        );
+
+        // First step starts only one job (sequential loading).
+        st.step_asset_loading(&storage, &jobs, &mut gfx);
+        let loading_count = st.lists[ASSETS_TAB_CURSORS]
+            .iter()
+            .filter(|item| item.load_state == super::AssetLoadState::Loading)
+            .count();
+        assert_eq!(loading_count, 1);
+
+        // Drive until all 3 items become Ready one after another.
+        for _ in 0..200 {
+            if st.loading_progress(ASSETS_TAB_CURSORS) == (3, 3) {
+                break;
+            }
+            st.step_asset_loading(&storage, &jobs, &mut gfx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(st.loading_progress(ASSETS_TAB_CURSORS), (3, 3));
+
+        // Audio tab has no preview textures and starts Ready immediately.
+        st.cur_custom_tab = ASSETS_TAB_AUDIO;
+        st.init_asset_list(&storage);
+        assert_eq!(st.loading_progress(ASSETS_TAB_AUDIO), (1, 1));
+
+        drop(st);
+        Arc::get_mut(&mut jobs).unwrap().shutdown();
         let _ = std::fs::remove_dir_all(&base);
     }
 }

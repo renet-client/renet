@@ -38,3 +38,9 @@ This document tracks visible differences between ReNet and the original DDNet cl
 8. **LAN discovery loopback fallback & deduplication**
    - When sending UDP packets with `NETTYPE_LINK_BROADCAST`, `UdpNetSocket::send` also sends a copy to loopback (`127.0.0.1` for IPv4, `::1` for IPv6) so local servers on the same machine remain visible in the LAN browser even when routers/hotspots/AP-isolation or offline hosts drop broadcast/link-local multicast traffic.
    - `ServerBrowser::on_server_info_update` deduplicates `TYPE_LAN` responses from the same port and server identity when at least one response address is loopback.
+
+9. **Modifier and `modifier+key` completion in console (`bind`, `binds`, `unbind`)**
+   - `possible_keys` suggests modifier prefixes (`ctrl+`, `shift+`, `alt+`, `gui+`) alongside key names, and after typing `<modifier>+` (or chained non-duplicate modifiers such as `shift+ctrl+`) suggests remaining modifiers and matching keys with that prefix.
+
+10. **Instant opening and sequential background loading in `Settings -> Assets`**
+    - Opening or reloading **Settings -> Assets** only scans asset names immediately instead of synchronously decoding all preview PNGs on the UI thread; preview textures decode sequentially in the background via `JobPool` (prioritizing items matching the active search filter) and upload one-by-one, displaying a progress spinner on unloaded tiles and a loading status indicator with count and progress bar in the bottom bar.
