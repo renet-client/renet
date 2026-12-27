@@ -203,7 +203,7 @@ Draws directional markers (circles or mini tees) around your camera/player point
 
 - **Keep failed vote reason**: restores the entered vote reason inside the server control menu if the server rejects calling the vote.
 - **Vote queue**: lets you queue a vote from the call-vote menu or console while another vote is already running, displays a **Queued vote** panel under the active vote HUD, and allows cancelling via the menu button or key bind.
-- **Auto vote F4 when far**: automatically votes no (`F4`) on server option change votes (ignoring ban, kick, mute, pause, and move votes, as well as votes called by yourself, your dummy, friends, or teammates) once your race time reaches **Minimum race time** (default `10 min`), with optional **Tag vote caller** and customizable **Chat message** (default `far %t min f4 pls`).
+- **Auto vote F4 when far**: automatically votes no (`F4`) on server option change votes (ignoring ban, kick, mute, pause, and move votes, as well as votes called by yourself, your dummy, friends, or teammates) once your race time reaches **Minimum race time** (default `10 min`), with optional **Tag vote caller** and customizable **Chat message** (default `far %t race time f4 pls`, where `%t` expands to `hh:mm:ss`).
 
 ### Desktop notifications
 

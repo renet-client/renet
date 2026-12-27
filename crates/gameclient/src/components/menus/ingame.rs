@@ -1196,6 +1196,13 @@ fn find_nocase(haystack: &str, needle: &str) -> bool {
     renet_engine::strutil::utf8_find_nocase(haystack.as_bytes(), needle.as_bytes()).is_some()
 }
 
+fn menu_button_width(ui: &mut UiCtx<'_>, label: &str, min_w: f32, button_h: f32) -> f32 {
+    let v_margin = if button_h >= 20.0 { 4.0 } else { 2.0 };
+    let font_size = (button_h - v_margin).max(1.0) * renet_ui::FONTMOD_HEIGHT;
+    let text_w = ui.text.text_width(ui.gfx, font_size, label, None, -1.0, 0);
+    (text_w + 20.0).max(min_w)
+}
+
 impl Menus {
     /// `RenderServerControlServer`.
     fn render_server_control_server(
@@ -1497,13 +1504,14 @@ impl Menus {
 
         // call vote
         let bottom = bottom.v_split_right(10.0).0;
-        let (mut bottom, button) = bottom.v_split_right(120.0);
         let queue_active = ctx.gs.extented.vote_queue != 0 && ctx.comps.voting().is_voting();
         let call_label = if queue_active {
             localize("Queue vote")
         } else {
             localize("Call vote")
         };
+        let call_w = menu_button_width(ui, &call_label, 120.0, bottom.h);
+        let (mut bottom, button) = bottom.v_split_right(call_w);
 
         if self.do_button_menu_simple(ui, st.call_vote_button, &call_label, 0, &button) != 0
             || call
@@ -1578,13 +1586,15 @@ impl Menus {
         }
 
         if ctx.gs.vote_ext.queued.is_some() {
-            let (rest, cancel_rect) = bottom.v_split_right(110.0);
-            let cancel_rect = cancel_rect.v_split_right(100.0).1;
+            let cancel_label = localize("Cancel queue");
+            let cancel_w = menu_button_width(ui, &cancel_label, 100.0, bottom.h);
+            let bottom_after_gap = bottom.v_split_right(10.0).0;
+            let (rest, cancel_rect) = bottom_after_gap.v_split_right(cancel_w);
             bottom = rest;
             if self.do_button_menu_simple(
                 ui,
                 st.cancel_queued_vote_button,
-                &localize("Cancel queue"),
+                &cancel_label,
                 0,
                 &cancel_rect,
             ) != 0
@@ -1594,8 +1604,14 @@ impl Menus {
         }
 
         // render kick reason
-        let bottom = bottom.v_split_right(20.0).0;
-        let (mut bottom, reason) = bottom.v_split_right(200.0);
+        let reason_gap = if bottom.w >= 220.0 {
+            20.0
+        } else {
+            10.0_f32.min(bottom.w.max(0.0))
+        };
+        let bottom = bottom.v_split_right(reason_gap).0;
+        let reason_w = 200.0_f32.min(bottom.w.max(0.0));
+        let (mut bottom, reason) = bottom.v_split_right(reason_w);
         let label = localize("Reason:");
         ui.do_label(
             &reason,
@@ -1605,7 +1621,7 @@ impl Menus {
             &LabelProperties::default(),
         );
         let w = ui.text.text_width(ui.gfx, 14.0, &label, None, -1.0, 0);
-        let reason = reason.v_split_left(w + 10.0).1;
+        let reason = reason.v_split_left((w + 10.0).min(reason.w)).1;
         if ui.input.key_press(KEY_R) && ui.input.modifier_is_pressed() {
             ui.ui.set_active_item(Some(st.callvote_reason_input.id()));
             st.callvote_reason_input.select_all();

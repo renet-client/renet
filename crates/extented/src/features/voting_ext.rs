@@ -2,7 +2,7 @@
 
 const FAILED_VOTE_TIMEOUT_S: f32 = 1.6;
 const DISPATCH_DELAY_AFTER_END_S: f32 = 0.20;
-pub const DEFAULT_AUTO_VOTE_FAR_TEXT: &str = "far %t min f4 pls";
+pub const DEFAULT_AUTO_VOTE_FAR_TEXT: &str = "far %t race time f4 pls";
 
 /// Parsed server chat notice announcing who started a vote and whether it was an option vote.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,10 +117,19 @@ pub fn find_vote_caller_id<'a>(
     best.map(|(cid, _)| cid)
 }
 
+/// Formats race time in seconds as `hh:mm:ss`.
+pub fn format_race_time_hms(race_seconds: i32) -> String {
+    let total = race_seconds.max(0);
+    let hours = total / 3600;
+    let mins = (total % 3600) / 60;
+    let secs = total % 60;
+    format!("{hours:02}:{mins:02}:{secs:02}")
+}
+
 /// Formats the chat message sent on an automatic F4 vote.
 pub fn format_auto_vote_far_message(
     template: &str,
-    race_minutes: i32,
+    race_seconds: i32,
     caller_name: Option<&str>,
     tag_caller: bool,
 ) -> Option<String> {
@@ -128,8 +137,8 @@ pub fn format_auto_vote_far_message(
     if trimmed.is_empty() {
         return None;
     }
-    let mins = race_minutes.max(0).to_string();
-    let body = trimmed.replace("%t", &mins);
+    let race_time = format_race_time_hms(race_seconds);
+    let body = trimmed.replace("%t", &race_time);
     if tag_caller
         && let Some(caller) = caller_name.filter(|s| !s.is_empty())
     {
@@ -365,13 +374,19 @@ mod tests {
         );
         assert_eq!(caller, Some(1));
 
+        assert_eq!(format_race_time_hms(-5), "00:00:00");
+        assert_eq!(format_race_time_hms(725), "00:12:05");
+        assert_eq!(format_race_time_hms(3661), "01:01:01");
+
         assert_eq!(
-            format_auto_vote_far_message("far %t min f4 pls", 12, Some("Alice"), true).as_deref(),
-            Some("Alice: far 12 min f4 pls"),
+            format_auto_vote_far_message(DEFAULT_AUTO_VOTE_FAR_TEXT, 725, Some("Alice"), true)
+                .as_deref(),
+            Some("Alice: far 00:12:05 race time f4 pls"),
         );
         assert_eq!(
-            format_auto_vote_far_message("far %t min f4 pls", 12, Some("Alice"), false).as_deref(),
-            Some("far 12 min f4 pls"),
+            format_auto_vote_far_message(DEFAULT_AUTO_VOTE_FAR_TEXT, 3661, Some("Alice"), false)
+                .as_deref(),
+            Some("far 01:01:01 race time f4 pls"),
         );
     }
 }

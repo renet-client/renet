@@ -3332,7 +3332,7 @@ pub const CMD_AUTO_VOTE_FAR_TEXT: ExtCommandSpec = ExtCommandSpec {
     name: "re_auto_vote_far_text",
     legacy_name: "re_auto_vote_far_text",
     kind: CommandValueKind::Text,
-    help: "Chat message sent on auto F4 vote (%t = minutes)",
+    help: "Chat message sent on auto F4 vote (%t = race time in hh:mm:ss)",
 };
 
 /// Hold-to-show stroke console command name for the jump height indicator.

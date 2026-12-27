@@ -180,8 +180,8 @@ impl Voting {
         if !renet_extented::is_option_change_vote(&self.description, notice.as_ref()) {
             return;
         }
-        let race_minutes = crate::gameclient::current_race_time(ctx) / 60;
-        if race_minutes < ctx.gs.extented.auto_vote_far_time {
+        let race_seconds = crate::gameclient::current_race_time(ctx);
+        if race_seconds / 60 < ctx.gs.extented.auto_vote_far_time {
             return;
         }
 
@@ -227,7 +227,7 @@ impl Voting {
         let tag = ctx.gs.extented.auto_vote_far_tag != 0;
         if let Some(msg) = renet_extented::format_auto_vote_far_message(
             &ctx.gs.extented.auto_vote_far_text,
-            race_minutes,
+            race_seconds,
             caller_name,
             tag,
         ) {
