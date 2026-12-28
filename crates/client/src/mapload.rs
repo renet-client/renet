@@ -14,7 +14,7 @@ use renet_net::addr::net_addr_from_str;
 use crate::client::*;
 use crate::interfaces::GameClient;
 use crate::logger as log;
-use crate::util::{format_map_download_filename, sha256_str, to_version};
+use crate::util::{format_map_download_filename, sha256_str};
 
 impl Client {
     /// `LoadMap(pName, pFilename, WantedSha256, WantedCrc)`: `None` on
@@ -257,14 +257,7 @@ impl Client {
             return;
         };
 
-        if let Some(current_version) = info.get("version").and_then(Value::as_str) {
-            let new = renet_console::cstr::copy_trunc_str(current_version, 64);
-            if to_version(&new) > to_version(renet_protocol::version::GAME_RELEASE_VERSION) {
-                self.version_str = renet_console::cstr::copy_trunc_str(current_version, 10);
-            } else {
-                self.version_str = "0".to_owned();
-            }
-        }
+        // renet update check will be connected here later
 
         if let Some(news) = info.get("news").and_then(Value::as_str) {
             // Only mark news button if something new was added to the news

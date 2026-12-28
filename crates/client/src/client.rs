@@ -291,7 +291,6 @@ pub struct Client {
     pub(crate) send_password: bool,
     pub(crate) expected_maplist_entries: i32,
     pub(crate) maplist_entries: Vec<String>,
-    pub(crate) version_str: String,
     pub(crate) ping_start_time: i64,
     pub(crate) timeout_codes: [String; NUM_DUMMIES],
     pub(crate) did_post_connect: [bool; NUM_DUMMIES],
@@ -518,7 +517,6 @@ impl Client {
             send_password: false,
             expected_maplist_entries: -1,
             maplist_entries: Vec::new(),
-            version_str: "0".to_owned(),
             ping_start_time: 0,
             timeout_codes: [String::new(), String::new()],
             did_post_connect: [false; 2],
@@ -789,10 +787,6 @@ impl Client {
     /// `InfoState()`.
     pub fn info_state(&self) -> InfoState {
         self.info_state
-    }
-    /// `LatestVersion()`.
-    pub fn latest_version(&self) -> &str {
-        &self.version_str
     }
     /// `DummyConnected()`.
     pub fn dummy_connected(&self) -> bool {

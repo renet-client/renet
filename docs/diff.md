@@ -44,3 +44,6 @@ This document tracks visible differences between ReNet and the original DDNet cl
 
 10. **Instant opening and sequential background loading in `Settings -> Assets`**
     - Opening or reloading **Settings -> Assets** only scans asset names immediately instead of synchronously decoding all preview PNGs on the UI thread; preview textures decode sequentially in the background via `JobPool` (prioritizing items matching the active search filter) and upload one-by-one, displaying a progress spinner on unloaded tiles and a loading status indicator with count and progress bar in the bottom bar.
+
+11. **No upstream DDNet version update check or start menu banner**
+    - `Client::load_ddnet_info` does not parse `"version"` from `ddnet-info.json` or compare it against `GAME_RELEASE_VERSION`, and the start menu does not render the `"DDNet <version> is out!"` notice or `Download` (`https://ddnet.org/downloads/`) button. ReNet update checking will be connected separately later.

@@ -2,7 +2,7 @@
 
 use renet_console::keys::{KEY_D, KEY_E, KEY_J, KEY_N, KEY_P, KEY_Q, KEY_R, KEY_S};
 use renet_graphics::{ColorRgba, Corners, QuadItem};
-use renet_text::{FontPreset, TEXTALIGN_ML, TEXTALIGN_MR};
+use renet_text::{FontPreset, TEXTALIGN_MR};
 use renet_ui::{
     BUTTONFLAG_LEFT, HOTKEY_ENTER, HOTKEY_ESCAPE, LabelProperties, UiCtx, UiRect, font_icon,
 };
@@ -403,37 +403,7 @@ impl Menus {
         ui.text.set_render_flags(0);
         ui.text.set_font_preset(FontPreset::DefaultFont);
 
-        let version_update = main_view.h_split_bottom(20.0).1;
-        let version_update = version_update.v_margin(vmargin);
-        // CONF_AUTOUPDATE is off on Linux; CONF_INFORM_UPDATE is on for
-        // release builds of the original.
-        if ctx.client.latest_version() != "0" {
-            let (version_update, download_button) = version_update.v_split_right(100.0);
-            let version_update = version_update.v_split_right(10.0).0;
-
-            let id = self.statics.id("start_download");
-            if self.do_button_menu(
-                ui,
-                id,
-                &localize("Download"),
-                0,
-                &download_button,
-                BUTTONFLAG_LEFT,
-                None,
-                Corners::ALL,
-                5.0,
-                0.0,
-                small,
-                None,
-            ) != 0
-            {
-                ctx.client.view_link("https://ddnet.org/downloads/");
-            }
-
-            let buf = localize("DDNet %s is out!").replacen("%s", ctx.client.latest_version(), 1);
-            let props = super::render::colored(ColorRgba::new(1.0, 0.4, 0.4, 1.0));
-            ui.do_label(&version_update, &buf, 14.0, TEXTALIGN_ML, &props);
-        }
+        // renet update check and banner will be connected here later
 
         if new_page != -1 {
             self.show_start = false;
