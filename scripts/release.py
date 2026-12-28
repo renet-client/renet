@@ -326,6 +326,17 @@ def stageMacosLibs(resDir, stageDir, triple, env):
                         shutil.copy2(f, dst)
 
 
+def stageClientBinary(binDir, stageDir, osName):
+    clientBin = "renet.exe" if osName == "windows" else "renet"
+    stagedClientBin = "ReNet.exe" if osName == "windows" else "ReNet"
+    shutil.copy2(binDir / clientBin, stageDir / stagedClientBin)
+    if osName in ("linux", "macos"):
+        linkPath = stageDir / "DDNet"
+        if linkPath.exists() or linkPath.is_symlink():
+            linkPath.unlink()
+        os.symlink(stagedClientBin, linkPath)
+
+
 def packZipMax(stageDir, outFile):
     if outFile.exists():
         outFile.unlink()
@@ -442,8 +453,7 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
         stageDir = Path(tmp) / f"renet-{triple}-{version}"
         stageDir.mkdir(parents=True, exist_ok=True)
 
-        clientBin = "renet.exe" if osName == "windows" else "renet"
-        shutil.copy2(binDir / clientBin, stageDir / clientBin)
+        stageClientBinary(binDir, stageDir, osName)
 
         if includeServer:
             serverBin = "DDNet-Server.exe" if osName == "windows" else "DDNet-Server"
