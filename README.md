@@ -22,6 +22,10 @@ This repository follows the `master` branch of [ddnet/ddnet](https://github.com/
 - **Issues:** Open an issue here only for bugs caused by ReNet's own implementation. Check whether the bug also exists in upstream DDNet first, if it does, report it to [ddnet/ddnet](https://github.com/ddnet/ddnet/issues) instead.
 - **Pull requests:** Open PRs for bug fixes, or for useful, self-contained features that you already submitted to upstream DDNet and had rejected (avoid broad or global changes that diverge from 1:1 parity).
 
+## Community
+
+- **Discord:** [Join the ReNet Discord server](https://discord.gg/NcYVANTs8P)
+
 ## License
 
 - **ReNet:** [MIT License](LICENSE) (`Copyright (c) 2026 shareui`).
