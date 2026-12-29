@@ -6,9 +6,13 @@
 //! path (the console's log sink is [`log_message`]).
 
 use std::fs::File;
+#[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
+use std::io::IsTerminal;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard};
+#[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
+use std::sync::OnceLock;
 
 pub use renet_console::LogLevel as Level;
 
@@ -75,20 +79,305 @@ pub fn log_with_color(level: Level, system: &str, line: &str, color: Option<[u8;
     if !stdout && !to_file {
         return;
     }
-    let text = format!("{timestamp} {} {system}: {line}\n", letter(level));
+    let line_no_nl = format!("{timestamp} {} {system}: {line}", letter(level));
     if stdout {
-        #[cfg(target_os = "android")]
-        write_android_log(level, &system, line);
-        #[cfg(not(target_os = "android"))]
-        {
-            let mut out = std::io::stdout().lock();
-            let _ = out.write_all(text.as_bytes());
-            let _ = out.flush();
-        }
+        write_stdout(level, &system, line, &line_no_nl, color);
     }
     if to_file && let Some(f) = file.as_mut() {
-        let _ = f.write_all(text.as_bytes());
+        let _ = f.write_all(line_no_nl.as_bytes());
+        let _ = f.write_all(b"\n");
     }
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn format_stdout_line(line: &str, color: Option<[u8; 3]>, ansi_truecolor: bool) -> String {
+    if ansi_truecolor && let Some([r, g, b]) = color {
+        format!("\x1b[38;2;{r};{g};{b}m{line}\x1b[0m\n")
+    } else {
+        format!("{line}\n")
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn rgb_to_hsv(rgb: [u8; 3]) -> (f32, f32, f32) {
+    let r = rgb[0] as f32 / 255.0;
+    let g = rgb[1] as f32 / 255.0;
+    let b = rgb[2] as f32 / 255.0;
+    let min = r.min(g).min(b);
+    let max = r.max(g).max(b);
+    let h = if max != min {
+        let c = max - min;
+        let raw = if max == r {
+            (g - b) / c + if g < b { 6.0 } else { 0.0 }
+        } else if max == g {
+            (b - r) / c + 2.0
+        } else {
+            (r - g) / c + 4.0
+        };
+        raw / 6.0
+    } else {
+        0.0
+    };
+    let s = if max == 0.0 { 0.0 } else { (max - min) / max };
+    (h, s, max)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn color_hsv_to_windows_console_color(h: f32, s: f32, v: f32) -> u16 {
+    const FG_BLUE: u16 = 0x0001;
+    const FG_GREEN: u16 = 0x0002;
+    const FG_RED: u16 = 0x0004;
+    const FG_INTENSITY: u16 = 0x0008;
+    const FG_WHITE_BRIGHT: u16 = FG_BLUE | FG_GREEN | FG_RED | FG_INTENSITY;
+
+    let h = (h * 255.0) as i32;
+    let s = (s * 255.0) as i32;
+    let v = (v * 255.0) as i32;
+    if (0..=10).contains(&s) {
+        return if v <= 150 { FG_INTENSITY } else { FG_WHITE_BRIGHT };
+    }
+    if h < 0 {
+        FG_WHITE_BRIGHT
+    } else if h < 15 {
+        FG_RED | FG_INTENSITY
+    } else if h < 30 {
+        FG_GREEN | FG_RED
+    } else if h < 60 {
+        FG_GREEN | FG_RED | FG_INTENSITY
+    } else if h < 110 {
+        FG_GREEN | FG_INTENSITY
+    } else if h < 140 {
+        FG_BLUE | FG_GREEN | FG_INTENSITY
+    } else if h < 170 {
+        FG_BLUE | FG_INTENSITY
+    } else if h < 195 {
+        FG_BLUE | FG_RED
+    } else if h < 240 {
+        FG_BLUE | FG_RED | FG_INTENSITY
+    } else {
+        FG_RED | FG_INTENSITY
+    }
+}
+
+#[cfg(target_os = "android")]
+fn write_stdout(level: Level, system: &str, line: &str, _line_no_nl: &str, _color: Option<[u8; 3]>) {
+    write_android_log(level, system, line);
+}
+
+#[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
+fn use_ansi_truecolor() -> bool {
+    static ANSI_TRUECOLOR: OnceLock<bool> = OnceLock::new();
+    *ANSI_TRUECOLOR.get_or_init(|| {
+        std::env::var_os("NO_COLOR").is_none() && std::io::stdout().is_terminal()
+    })
+}
+
+#[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
+fn write_stdout(
+    _level: Level,
+    _system: &str,
+    _line: &str,
+    line_no_nl: &str,
+    color: Option<[u8; 3]>,
+) {
+    let formatted = format_stdout_line(line_no_nl, color, use_ansi_truecolor());
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(formatted.as_bytes());
+    let _ = out.flush();
+}
+
+#[cfg(target_os = "windows")]
+mod win_console {
+    use super::{color_hsv_to_windows_console_color, format_stdout_line, rgb_to_hsv};
+    use std::ffi::c_void;
+    use std::io::{IsTerminal, Write};
+    use std::sync::OnceLock;
+
+    const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
+    const ATTACH_PARENT_PROCESS: u32 = (-1i32) as u32;
+    const INVALID_HANDLE_VALUE: isize = -1;
+    const FILE_TYPE_UNKNOWN: u32 = 0;
+    const FILE_TYPE_DISK: u32 = 1;
+    const FILE_TYPE_CHAR: u32 = 2;
+    const FILE_TYPE_PIPE: u32 = 3;
+    const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 0x0004;
+    const DISABLE_NEWLINE_AUTO_RETURN: u32 = 0x0008;
+    const CP_UTF8: u32 = 65001;
+    const BACKGROUND_MASK: u16 = 0x00F0;
+    const FOREGROUND_MASK: u16 = 0x000F;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Coord {
+        x: i16,
+        y: i16,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct SmallRect {
+        left: i16,
+        top: i16,
+        right: i16,
+        bottom: i16,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct ConsoleScreenBufferInfo {
+        size: Coord,
+        cursor_position: Coord,
+        attributes: u16,
+        window: SmallRect,
+        maximum_window_size: Coord,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(dwProcessId: u32) -> i32;
+        fn GetStdHandle(nStdHandle: u32) -> *mut c_void;
+        fn GetFileType(hFile: *mut c_void) -> u32;
+        fn GetConsoleMode(hConsoleHandle: *mut c_void, lpMode: *mut u32) -> i32;
+        fn SetConsoleMode(hConsoleHandle: *mut c_void, dwMode: u32) -> i32;
+        fn SetConsoleOutputCP(wCodePageID: u32) -> i32;
+        fn GetConsoleScreenBufferInfo(
+            hConsoleOutput: *mut c_void,
+            lpConsoleScreenBufferInfo: *mut ConsoleScreenBufferInfo,
+        ) -> i32;
+        fn SetConsoleTextAttribute(hConsoleOutput: *mut c_void, wAttributes: u16) -> i32;
+        fn WriteConsoleW(
+            hConsoleOutput: *mut c_void,
+            lpBuffer: *const u16,
+            nNumberOfCharsToWrite: u32,
+            lpNumberOfCharsWritten: *mut u32,
+            lpReserved: *mut c_void,
+        ) -> i32;
+    }
+
+    enum WindowsStdout {
+        Disabled,
+        Plain,
+        Ansi { color: bool },
+        LegacyConsole {
+            handle: usize,
+            color: bool,
+            bg_attr: u16,
+            orig_fg_attr: u16,
+        },
+    }
+
+    fn init_windows_stdout() -> WindowsStdout {
+        unsafe {
+            if GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) == FILE_TYPE_UNKNOWN {
+                let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+            let handle = GetStdHandle(STD_OUTPUT_HANDLE);
+            if handle.is_null() || handle as isize == INVALID_HANDLE_VALUE {
+                return WindowsStdout::Disabled;
+            }
+            match GetFileType(handle) {
+                FILE_TYPE_CHAR => {
+                    let mut old_mode: u32 = 0;
+                    if GetConsoleMode(handle, &mut old_mode) == 0 {
+                        return WindowsStdout::Disabled;
+                    }
+                    let color = std::env::var_os("NO_COLOR").is_none();
+                    let vt_both =
+                        old_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN;
+                    let vt_min = old_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+                    if SetConsoleMode(handle, vt_both) != 0 || SetConsoleMode(handle, vt_min) != 0 {
+                        let _ = SetConsoleOutputCP(CP_UTF8);
+                        return WindowsStdout::Ansi { color };
+                    }
+                    let mut info = ConsoleScreenBufferInfo::default();
+                    let (bg_attr, orig_fg_attr) =
+                        if GetConsoleScreenBufferInfo(handle, &mut info) != 0 {
+                            (info.attributes & BACKGROUND_MASK, info.attributes & FOREGROUND_MASK)
+                        } else {
+                            (0, FOREGROUND_MASK)
+                        };
+                    WindowsStdout::LegacyConsole {
+                        handle: handle as usize,
+                        color,
+                        bg_attr,
+                        orig_fg_attr,
+                    }
+                }
+                FILE_TYPE_DISK | FILE_TYPE_PIPE => WindowsStdout::Plain,
+                _ => {
+                    if std::io::stdout().is_terminal() {
+                        WindowsStdout::Ansi {
+                            color: std::env::var_os("NO_COLOR").is_none(),
+                        }
+                    } else {
+                        WindowsStdout::Plain
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn write_stdout(line_no_nl: &str, color: Option<[u8; 3]>) {
+        static STATE: OnceLock<WindowsStdout> = OnceLock::new();
+        match STATE.get_or_init(init_windows_stdout) {
+            WindowsStdout::Disabled => {}
+            WindowsStdout::Plain => {
+                let mut out = std::io::stdout().lock();
+                let _ = out.write_all(line_no_nl.as_bytes());
+                let _ = out.write_all(b"\n");
+                let _ = out.flush();
+            }
+            WindowsStdout::Ansi { color: ansi_color } => {
+                let formatted = format_stdout_line(line_no_nl, color, *ansi_color);
+                let mut out = std::io::stdout().lock();
+                let _ = out.write_all(formatted.as_bytes());
+                let _ = out.flush();
+            }
+            WindowsStdout::LegacyConsole {
+                handle,
+                color: legacy_color,
+                bg_attr,
+                orig_fg_attr,
+            } => {
+                let attr = *bg_attr
+                    | if *legacy_color && let Some(rgb) = color {
+                        let (h, s, v) = rgb_to_hsv(rgb);
+                        color_hsv_to_windows_console_color(h, s, v)
+                    } else {
+                        FOREGROUND_MASK
+                    };
+                let wide: Vec<u16> = line_no_nl
+                    .encode_utf16()
+                    .chain("\r\n".encode_utf16())
+                    .collect();
+                let _lock = std::io::stdout().lock();
+                let raw = *handle as *mut c_void;
+                let mut written: u32 = 0;
+                unsafe {
+                    let _ = SetConsoleTextAttribute(raw, attr);
+                    let _ = WriteConsoleW(
+                        raw,
+                        wide.as_ptr(),
+                        wide.len() as u32,
+                        &mut written,
+                        std::ptr::null_mut(),
+                    );
+                    let _ = SetConsoleTextAttribute(raw, *bg_attr | *orig_fg_attr);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn write_stdout(
+    _level: Level,
+    _system: &str,
+    _line: &str,
+    line_no_nl: &str,
+    color: Option<[u8; 3]>,
+) {
+    win_console::write_stdout(line_no_nl, color);
 }
 
 #[cfg(target_os = "android")]
@@ -227,5 +516,47 @@ pub fn install_log_bridge() {
     static BRIDGE: Bridge = Bridge;
     if ::log::set_logger(&BRIDGE).is_ok() {
         ::log::set_max_level(::log::LevelFilter::Trace);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_stdout_line_wraps_ansi_truecolor_only_when_enabled() {
+        assert_eq!(
+            format_stdout_line("2026-12-29 12:00:00 I chat: hi", Some([255, 128, 16]), true),
+            "\x1b[38;2;255;128;16m2026-12-29 12:00:00 I chat: hi\x1b[0m\n"
+        );
+        assert_eq!(
+            format_stdout_line("2026-12-29 12:00:00 I chat: hi", None, true),
+            "2026-12-29 12:00:00 I chat: hi\n"
+        );
+        assert_eq!(
+            format_stdout_line("2026-12-29 12:00:00 I chat: hi", Some([255, 128, 16]), false),
+            "2026-12-29 12:00:00 I chat: hi\n"
+        );
+    }
+
+    #[test]
+    fn windows_console_color_mapping_matches_upstream_ranges() {
+        let (h, s, v) = rgb_to_hsv([255, 0, 0]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x000C);
+
+        let (h, s, v) = rgb_to_hsv([0, 255, 0]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x000A);
+
+        let (h, s, v) = rgb_to_hsv([0, 64, 255]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x0009);
+
+        let (h, s, v) = rgb_to_hsv([0, 0, 255]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x0005);
+
+        let (h, s, v) = rgb_to_hsv([100, 100, 100]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x0008);
+
+        let (h, s, v) = rgb_to_hsv([220, 220, 220]);
+        assert_eq!(color_hsv_to_windows_console_color(h, s, v), 0x000F);
     }
 }
