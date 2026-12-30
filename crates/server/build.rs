@@ -49,7 +49,8 @@ fn main() {
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let prefer_bundled = target_os == "windows"
         || target_os == "android"
-        || env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1");
+        || ((target_os != "linux" || target_arch == "x86_64")
+            && env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1"));
 
     let mut cfg = cmake::Config::new(&src);
     cfg.profile(build_type)
@@ -69,6 +70,11 @@ fn main() {
         .env("CARGO_ENCODED_RUSTFLAGS", "");
     if prefer_bundled {
         cfg.define("PREFER_BUNDLED_LIBS", "ON");
+    }
+    if target_os == "windows" && target_env == "gnu" {
+        // statically link MinGW runtime (winpthread, ssp, libstdc++, libgcc) into DDNet-Server.exe
+        // so it never depends on bundled libwinpthread-1.dll / libssp-0.dll versions
+        cfg.define("CMAKE_EXE_LINKER_FLAGS", "-static");
     }
     if target_os == "windows" && cfg!(unix) && target_env == "gnu" {
         let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());

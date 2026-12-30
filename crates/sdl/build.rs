@@ -113,22 +113,23 @@ fn main() {
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let bundled_lib = res_dir.join("ddnet-libs/sdl/linux/lib64/libSDL2-2.0.so.0");
+    let has_bundled = arch == "x86_64";
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(p) = env::var_os("RENET_SDL2_LIB") {
         candidates.push(PathBuf::from(p));
     }
-    if prefer_bundled {
+    if prefer_bundled && has_bundled {
         candidates.push(bundled_lib.clone());
     }
-    for dir in [
-        "/usr/lib/x86_64-linux-gnu",
-        "/usr/lib64",
-        "/usr/lib",
-        "/usr/local/lib",
-    ] {
+    let arch_lib_dir = if arch == "aarch64" {
+        "/usr/lib/aarch64-linux-gnu"
+    } else {
+        "/usr/lib/x86_64-linux-gnu"
+    };
+    for dir in [arch_lib_dir, "/usr/lib64", "/usr/lib", "/usr/local/lib"] {
         candidates.push(Path::new(dir).join("libSDL2-2.0.so.0"));
     }
-    if !prefer_bundled {
+    if !prefer_bundled && has_bundled {
         candidates.push(bundled_lib);
     }
 

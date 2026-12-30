@@ -16,6 +16,7 @@ rootDir = Path(__file__).resolve().parent.parent
 
 targets = [
     ("x86_64-unknown-linux-gnu", "linux"),
+    ("aarch64-unknown-linux-gnu", "linux"),
     ("x86_64-pc-windows-gnu", "windows"),
     ("aarch64-apple-darwin", "macos"),
     ("x86_64-apple-darwin", "macos"),
@@ -26,12 +27,11 @@ targets = [
 def detectHostTarget():
     sysName = platform.system().lower()
     machine = platform.machine().lower()
+    arch = "aarch64" if machine in ("arm64", "aarch64") else (
+        "x86_64" if machine in ("x86_64", "amd64") else machine
+    )
     if sysName == "darwin":
-        arch = "aarch64" if machine in ("arm64", "aarch64") else (
-            "x86_64" if machine in ("x86_64", "amd64") else machine
-        )
         return f"{arch}-apple-darwin"
-    arch = "x86_64" if machine in ("x86_64", "amd64") else machine
     if sysName == "windows":
         return f"{arch}-pc-windows-gnu"
     return f"{arch}-unknown-linux-gnu"
@@ -292,10 +292,17 @@ def stageWindowsLibs(resDir, stageDir):
                 shutil.copy2(f, stageDir / f.name)
 
 
-def stageLinuxLibs(resDir, stageDir):
-    sdl = resDir / "ddnet-libs/sdl/linux/lib64/libSDL2-2.0.so.0"
-    if sdl.is_file():
-        shutil.copy2(sdl, stageDir / "libSDL2-2.0.so.0")
+def stageLinuxLibs(resDir, stageDir, triple, env):
+    if triple.startswith("x86_64"):
+        sdl = resDir / "ddnet-libs/sdl/linux/lib64/libSDL2-2.0.so.0"
+        if sdl.is_file():
+            shutil.copy2(sdl, stageDir / "libSDL2-2.0.so.0")
+        return
+    customSdl = env.get("RENET_SDL2_LIB", "").strip()
+    if customSdl:
+        p = Path(customSdl)
+        if p.is_file():
+            shutil.copy2(p, stageDir / "libSDL2-2.0.so.0")
 
 
 def stageMacosLibs(resDir, stageDir, triple, env):
@@ -398,6 +405,13 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
         sizeMb = outApk.stat().st_size / (1024 * 1024)
         print(f"Created: {outApk} ({sizeMb:.2f} MiB)")
         return
+    if osName == "linux" and triple.startswith("aarch64"):
+        # ddnet-libs only ships x86/x86_64 Linux binaries; use system aarch64 libs
+        targetEnv["RENET_PREFER_BUNDLED_LIBS"] = "0"
+        if triple != detectHostTarget():
+            print(
+                "note: cross-compiling aarch64-unknown-linux-gnu requires an aarch64 C/C++ toolchain, sysroot, and pkg-config libraries"
+            )
     if osName == "macos" and platform.system().lower() != "darwin":
         print(
             "note: cross-compiling macOS from a non-macOS host requires a Darwin SDK/osxcross toolchain"
@@ -482,7 +496,7 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
             outArchive = outDir / f"{artifactBase}.tzst"
             packTzstMax(stageDir, outArchive)
         else:
-            stageLinuxLibs(resDir, stageDir)
+            stageLinuxLibs(resDir, stageDir, triple, targetEnv)
             outArchive = outDir / f"{artifactBase}.tzst"
             packTzstMax(stageDir, outArchive)
 

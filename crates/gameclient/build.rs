@@ -146,7 +146,7 @@ fn main() {
         copy_dir_filtered(&lang_dir, &target_data.join("languages"), None);
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
         let prefer_bundled = env::var("RENET_PREFER_BUNDLED_LIBS").is_ok_and(|v| v == "1");
-        if target_os == "linux" && prefer_bundled {
+        if target_os == "linux" && target_arch == "x86_64" && prefer_bundled {
             let sdl_so = res_dir.join("ddnet-libs/sdl/linux/lib64/libSDL2-2.0.so.0");
             if sdl_so.is_file() {
                 copy_if_changed(&sdl_so, &profile_dir.join("libSDL2-2.0.so.0"));
