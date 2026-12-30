@@ -377,6 +377,7 @@ def packTzstMax(stageDir, outFile):
 def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
     print(f"\n=== Building {triple} ({version}) ===")
     targetEnv = env.copy()
+    artifactBase = f"ReNet-{triple}-{version}"
     if osName == "android":
         outDir = rootDir / "build/output"
         outDir.mkdir(parents=True, exist_ok=True)
@@ -390,7 +391,7 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
             includeServer=includeServer,
             versionName=version,
         )
-        outApk = outDir / f"{triple}-{version}.apk"
+        outApk = outDir / f"{artifactBase}.apk"
         if outApk.exists():
             outApk.unlink()
         shutil.copy2(apkPath, outApk)
@@ -474,15 +475,15 @@ def buildTarget(triple, osName, version, env, cargoArgs, includeServer):
 
         if osName == "windows":
             stageWindowsLibs(resDir, stageDir)
-            outArchive = outDir / f"{triple}-{version}.zip"
+            outArchive = outDir / f"{artifactBase}.zip"
             packZipMax(stageDir, outArchive)
         elif osName == "macos":
             stageMacosLibs(resDir, stageDir, triple, targetEnv)
-            outArchive = outDir / f"{triple}-{version}.tzst"
+            outArchive = outDir / f"{artifactBase}.tzst"
             packTzstMax(stageDir, outArchive)
         else:
             stageLinuxLibs(resDir, stageDir)
-            outArchive = outDir / f"{triple}-{version}.tzst"
+            outArchive = outDir / f"{artifactBase}.tzst"
             packTzstMax(stageDir, outArchive)
 
         sizeMb = outArchive.stat().st_size / (1024 * 1024)

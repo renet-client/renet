@@ -71,11 +71,11 @@ python3 scripts/release.py
 ```
 
 1. Choose one or more target platforms by number (comma-separated, or press `Enter` for the host target):
-   - `1. linux (x86_64-unknown-linux-gnu)` -> `build/output/x86_64-unknown-linux-gnu-<version>.tzst` (tar + max `zstd`)
-   - `2. windows (x86_64-pc-windows-gnu)` -> `build/output/x86_64-pc-windows-gnu-<version>.zip` (`DEFLATE` level 9)
-   - `3. macos (aarch64-apple-darwin)` -> `build/output/aarch64-apple-darwin-<version>.tzst` (tar + max `zstd`, experimental)
-   - `4. macos (x86_64-apple-darwin)` -> `build/output/x86_64-apple-darwin-<version>.tzst` (tar + max `zstd`, experimental)
-   - `5. android (aarch64-linux-android)` -> `build/output/aarch64-linux-android-<version>.apk` (signed `arm64-v8a` APK; defaults to `~/.android/debug.keystore` unless `RENET_ANDROID_KEYSTORE*` is set)
+   - `1. linux (x86_64-unknown-linux-gnu)` -> `build/output/ReNet-x86_64-unknown-linux-gnu-<version>.tzst` (tar + max `zstd`)
+   - `2. windows (x86_64-pc-windows-gnu)` -> `build/output/ReNet-x86_64-pc-windows-gnu-<version>.zip` (`DEFLATE` level 9)
+   - `3. macos (aarch64-apple-darwin)` -> `build/output/ReNet-aarch64-apple-darwin-<version>.tzst` (tar + max `zstd`, experimental)
+   - `4. macos (x86_64-apple-darwin)` -> `build/output/ReNet-x86_64-apple-darwin-<version>.tzst` (tar + max `zstd`, experimental)
+   - `5. android (aarch64-linux-android)` -> `build/output/ReNet-aarch64-linux-android-<version>.apk` (signed `arm64-v8a` APK; defaults to `~/.android/debug.keystore` unless `RENET_ANDROID_KEYSTORE*` is set)
 2. Keep default release flags or enter custom values (`-` clears an optional variable).
 
 Each desktop release archive includes `ReNet` (`ReNet.exe` on Windows, plus a `DDNet -> ReNet` symlink on Linux and macOS), `DDNet-Server` (`DDNet-Server.exe`), `data/` (with YAML localizations), `storage.cfg`, licenses, and required non-system runtime libraries (`libSDL2-2.0.so.0` on Linux with `$ORIGIN` rpath; `.dll` files from `ddnet-libs` on Windows; `SDL2.framework`, FFmpeg `.dylib`s, and optional `VULKAN_SDK` `.dylib`s on macOS with `@executable_path` rpath), while linking FFmpeg (static on Linux), x264, Opus, WavPack, FreeType, zlib, curl, OpenSSL (Unix) / Schannel (Windows), and `libstdc++` (Linux/Windows) statically. Android APKs package `librenet.so`, `libDDNet-Server.so` (unless excluded), Vulkan-only config, and `asset_integrity_files/` assets with `integrity.txt`.
