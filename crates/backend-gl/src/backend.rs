@@ -10,7 +10,14 @@ use renet_graphics::command::{Command, CommandBuffer};
 use renet_graphics::{Backend, BackendCaps, BackendInit, Storage, VideoMode};
 
 use crate::processor::{Capabilities, Gl3Processor, InitParams, PresentedImage, RunCommandResult};
-use crate::version::{BackendType, glew_version, is_version_supported_glew};
+use crate::version::{BackendType, glew_version, is_version_supported_glew, parse_version_string};
+
+fn detect_context_version(backend: BackendType, gl_version: &str) -> Option<(i32, i32, i32)> {
+    // Reject missing/invalid GL_VERSION (< 1.1) via glew_version, then read the
+    // actual context version so Windows OpenGL 3.3..4.4 is not collapsed to 3.0.
+    glew_version(backend, gl_version)?;
+    Some(parse_version_string(backend, gl_version))
+}
 
 /// The `g_Config` values the OpenGL backend reads (besides the GL version,
 /// which comes with [`BackendInit`]).
@@ -225,7 +232,7 @@ impl<W: Window> Backend for GlBackend<W> {
         // SAFETY: the context is current (the backend's contract).
         let gl_version =
             unsafe { glow::HasContext::get_parameter_string(self.processor.gl(), glow::VERSION) };
-        let Some(glew) = glew_version(backend, &gl_version) else {
+        let Some(glew) = detect_context_version(backend, &gl_version) else {
             log::error!(target: "gfx", "Unable to init glew (glewContextInit): Missing GL version");
             return error_code::GLEW_INIT_FAILED;
         };
@@ -454,5 +461,26 @@ impl<W: Window> Backend for GlBackend<W> {
 impl<W: Window> GlBackend<W> {
     fn processor_ref(&self) -> &Gl3Processor {
         &self.processor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_version_supports_3_3_through_4_4_on_all_platforms() {
+        for ver in ["3.3.0 - Build 10.18", "4.0.0", "4.3.0 NVIDIA", "4.4.0", "4.6.0"] {
+            let detected = detect_context_version(BackendType::OpenGl, ver).unwrap();
+            assert_eq!(
+                is_version_supported_glew(BackendType::OpenGl, (3, 3, 0), detected),
+                0,
+                "failed for {ver}: {detected:?}"
+            );
+        }
+        let low = detect_context_version(BackendType::OpenGl, "3.2.0").unwrap();
+        assert_eq!(is_version_supported_glew(BackendType::OpenGl, (3, 3, 0), low), -1);
+        assert_eq!(detect_context_version(BackendType::OpenGl, "1.0"), None);
+        assert_eq!(detect_context_version(BackendType::OpenGl, "nodot"), None);
     }
 }

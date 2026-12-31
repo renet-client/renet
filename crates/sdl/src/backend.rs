@@ -689,7 +689,6 @@ impl SdlBackend {
                 }
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, init.gl_major);
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, init.gl_minor);
-                log::info!(target: "gfx", "Created OpenGL {}.{} context", init.gl_major, init.gl_minor);
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
             }
             init.fsaa_samples = init.fsaa_samples.clamp(0, 8);
@@ -831,6 +830,7 @@ impl SdlBackend {
                     SDL_DestroyWindow(window);
                     return Err(error_code::GL_CONTEXT_FAILED);
                 }
+                log::info!(target: "gfx", "Created OpenGL {}.{} context", init.gl_major, init.gl_minor);
                 ctx
             };
             WINDOW.store(window, Ordering::Relaxed);

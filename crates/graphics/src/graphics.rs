@@ -2901,34 +2901,18 @@ impl Graphics {
         {
             if error_code == error_code::GL_CONTEXT_FAILED {
                 let c = &mut self.config;
-                let (major, minor, patch) = (c.gfx_gl_major, c.gfx_gl_minor, c.gfx_gl_patch);
-                let next = if major >= 4 {
-                    Some((3, 3, 0))
-                } else if major == 3 && minor >= 1 {
-                    Some((3, 0, 0))
-                } else if major == 3 && minor == 0 {
-                    Some((2, 1, 0))
-                } else if major == 2 && minor >= 1 {
-                    Some((2, 0, 0))
-                } else if major == 2 && minor == 0 {
-                    Some((1, 5, 0))
-                } else if major == 1 && minor == 5 {
-                    Some((1, 4, 0))
-                } else if major == 1 && minor == 4 {
-                    Some((1, 3, 0))
-                } else if major == 1 && minor == 3 {
-                    Some((1, 2, 1))
-                } else if major == 1 && minor == 2 {
-                    Some((1, 1, 0))
+                if c.gfx_gl_major >= 4 {
+                    c.gfx_gl_major = 3;
+                    c.gfx_gl_minor = 3;
+                    c.gfx_gl_patch = 0;
                 } else {
-                    None
-                };
-                let _ = patch;
-                if let Some((a, b, p)) = next {
-                    c.gfx_gl_major = a;
-                    c.gfx_gl_minor = b;
-                    c.gfx_gl_patch = p;
+                    break;
                 }
+            } else if self.config.gfx_gl_major < 3
+                || (self.config.gfx_gl_major == 3 && self.config.gfx_gl_minor < 3)
+            {
+                // ReNet only ships the OpenGL 3.3+ backend; lower reported versions cannot succeed.
+                break;
             }
             log::warn!(
                 target: "gfx",
@@ -2960,20 +2944,6 @@ impl Graphics {
             if self.issue_init() == 0 {
                 return 0;
             }
-        }
-
-        self.config.gfx_gl_major = 1;
-        self.config.gfx_gl_minor = 4;
-        self.config.gfx_gl_patch = 0;
-        log::warn!(
-            target: "gfx",
-            "Failed to initialize graphics. Setting GL version {}.{}.{} and trying again.",
-            self.config.gfx_gl_major,
-            self.config.gfx_gl_minor,
-            self.config.gfx_gl_patch
-        );
-        if self.issue_init() == 0 {
-            return 0;
         }
 
         log::error!(target: "gfx", "Failed to initialize graphics. Out of ideas.");
