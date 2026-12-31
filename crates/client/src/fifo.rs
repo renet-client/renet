@@ -41,7 +41,7 @@ impl Fifo {
         self.flag = flag;
         let name = self.filename.clone();
         let is_fifo_mode =
-            |m: u32| SFlag::from_bits_truncate(m & SFlag::S_IFMT.bits()) == SFlag::S_IFIFO;
+            |m| SFlag::from_bits_truncate(m & SFlag::S_IFMT.bits()) == SFlag::S_IFIFO;
 
         let is_fifo = match nix::unistd::mkfifo(name.as_str(), Mode::from_bits_truncate(0o600)) {
             Ok(()) => match stat(name.as_str()) {
