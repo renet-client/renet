@@ -724,6 +724,8 @@ impl AssetsState {
             gfx.unload_texture(&mut item.render_texture);
         }
         self.lists[cur_tab].clear();
+        self.search_lists[cur_tab].clear();
+        self.custom_list_size[cur_tab] = 0;
 
         // reload current entities / skin / audio / cursor / arrow
         let current = current_asset_name(ctx, cur_tab);
@@ -1217,6 +1219,9 @@ impl Menus {
             .borrow()
             .as_ref()
             .and_then(|p| p.borrow_mut().action.take());
+        if pending_action.is_some() {
+            *st.context_popup.borrow_mut() = None;
+        }
         if let Some((action, tab, name)) = pending_action {
             match action {
                 AssetAction::Export => {
@@ -1548,7 +1553,7 @@ fn render_import_progress_bar(
 impl Menus {
     pub(super) fn popup_confirm_delete_asset(
         &mut self,
-        ui: &mut renet_ui::Ui,
+        ui: &mut UiCtx<'_>,
         ctx: &mut Ctx<'_>,
     ) {
         let Some((tab, name)) = self.settings.assets.pending_delete.take() else {
@@ -1557,7 +1562,7 @@ impl Menus {
         let storage = ctx.client.storage.clone();
         if !delete_save_asset(&storage, tab, &name) {
             self.popup_message_ex(
-                ui,
+                ui.ui,
                 &localize("Error"),
                 &localize("Unable to delete asset"),
                 &localize("Ok"),
@@ -1574,11 +1579,7 @@ impl Menus {
             }
         }
         let mut st = std::mem::take(&mut self.settings.assets);
-        let gfx_rc = ctx.media.graphics.clone();
-        {
-            let mut gfx = gfx_rc.borrow_mut();
-            st.clear_custom_items(ctx, &mut gfx, tab);
-        }
+        st.clear_custom_items(ctx, ui.gfx, tab);
         self.settings.assets = st;
         if tab == ASSETS_TAB_AUDIO {
             self.update_music_state(ctx);
@@ -1598,8 +1599,8 @@ mod tests {
     use renet_engine::storage::Storage;
 
     use super::{
-        ASSETS_TAB_ARROWS, ASSETS_TAB_AUDIO, ASSETS_TAB_CURSORS, AssetTarget, delete_save_asset,
-        normalize_custom_asset_name, resolve_save_asset_target, scan_name_for_tab,
+        ASSETS_TAB_ARROWS, ASSETS_TAB_AUDIO, ASSETS_TAB_CURSORS, AssetTarget, Menus, PopupCallback,
+        delete_save_asset, normalize_custom_asset_name, resolve_save_asset_target, scan_name_for_tab,
     };
     use crate::GameClient;
     use crate::headless::{NullBackend, SharedGraphics, SharedSound};
@@ -1824,6 +1825,76 @@ mod tests {
 
         drop(st);
         Arc::get_mut(&mut jobs).unwrap().shutdown();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn popup_confirm_delete_asset_succeeds_inside_ui_pass() {
+        let base =
+            std::env::temp_dir().join(format!("renet_asset_popup_del_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("data/mapres")).unwrap();
+        std::fs::create_dir_all(base.join("assets/cursors")).unwrap();
+        std::fs::write(base.join("assets/cursors/neon.png"), b"png").unwrap();
+
+        let base_str = base.to_string_lossy().into_owned();
+        let argv0 = base.join("renet").to_string_lossy().into_owned();
+        let storage = Arc::new(Storage::create_temp(&base_str, &[&argv0]).expect("temp storage"));
+        let mut console = Console::new(CFGFLAG_CLIENT);
+        let config_manager = ConfigManager::init(&mut console);
+        let mut gfx = renet_graphics::Graphics::new(
+            renet_graphics::GfxConfig::default(),
+            Box::new(NullBackend),
+            Some(Box::new(TextStorage(storage.clone()))),
+        );
+        gfx.init();
+        let graphics = Rc::new(RefCell::new(gfx));
+        let text = renet_text::TextRender::new(&mut graphics.borrow_mut()).expect("text");
+        let sound = Rc::new(RefCell::new(renet_sound::Sound::new(
+            Box::new(renet_sound::device::NullBackend),
+            None,
+        )));
+        let engine_text = Rc::new(RefCell::new(None));
+        let mut client = Client::new(
+            console,
+            config_manager,
+            storage,
+            Box::new(SharedGraphics::new(graphics.clone(), engine_text.clone())),
+            Box::new(SharedSound {
+                sound: sound.clone(),
+                device: false,
+            }),
+            Box::new(HeadlessInput::default()),
+        );
+        let media = crate::Media {
+            graphics,
+            text: Some(Rc::new(RefCell::new(text))),
+            create_text: false,
+            sound,
+            render_tools: RefCell::new(None),
+            ui: RefCell::new(renet_ui::Ui::new()),
+            engine_text,
+        };
+        let mut game = GameClient::new(media);
+        client.register_commands();
+        GameClient::on_console_init(&mut game, &mut client);
+        let mut ctx = game.ctx(&mut client);
+
+        crate::with_slot!(&mut ctx, menus, |m, cx| {
+            let m = m.as_any_mut().downcast_mut::<Menus>().expect("menus");
+            m.settings.assets.custom_assets.borrow_mut()[0..3]
+                .clone_from_slice(&["default".into(), "neon".into(), "default".into()]);
+            m.settings.assets.pending_delete = Some((ASSETS_TAB_CURSORS, "neon".into()));
+            cx.gs.asset_cursors = "neon".into();
+            crate::ui_glue::with_ui(cx, |ui, cx| {
+                m.run_popup_callback(ui, cx, PopupCallback::DeleteAsset);
+            });
+            assert_eq!(m.settings.assets.custom_assets.borrow()[1], "default");
+        });
+
+        assert!(!base.join("assets/cursors/neon.png").exists());
+        assert_eq!(ctx.gs.asset_cursors, "default");
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }

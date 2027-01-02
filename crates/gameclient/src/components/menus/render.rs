@@ -918,7 +918,7 @@ impl Menus {
                 {
                     self.popup = self.popup_buttons[0].next_popup;
                     let cb = self.popup_buttons[0].callback;
-                    self.run_popup_callback(ui.ui, ctx, cb);
+                    self.run_popup_callback(ui, ctx, cb);
                 }
             } else {
                 let (cancel, confirm) = button_bar.v_split_mid(40.0);
@@ -930,7 +930,7 @@ impl Menus {
                 {
                     self.popup = self.popup_buttons[1].next_popup;
                     let cb = self.popup_buttons[1].callback;
-                    self.run_popup_callback(ui.ui, ctx, cb);
+                    self.run_popup_callback(ui, ctx, cb);
                 }
 
                 let id = self.statics.id("popup_confirm_confirm");
@@ -940,7 +940,7 @@ impl Menus {
                 {
                     self.popup = self.popup_buttons[0].next_popup;
                     let cb = self.popup_buttons[0].callback;
-                    self.run_popup_callback(ui.ui, ctx, cb);
+                    self.run_popup_callback(ui, ctx, cb);
                 }
             }
         } else if self.popup == POPUP_QUIT || self.popup == POPUP_RESTART {

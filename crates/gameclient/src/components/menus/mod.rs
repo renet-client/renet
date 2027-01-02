@@ -1181,7 +1181,12 @@ impl Menus {
         self.popup = POPUP_CONFIRM;
     }
 
-    fn run_popup_callback(&mut self, ui: &mut renet_ui::Ui, ctx: &mut Ctx<'_>, cb: PopupCallback) {
+    fn run_popup_callback(
+        &mut self,
+        ui: &mut renet_ui::UiCtx<'_>,
+        ctx: &mut Ctx<'_>,
+        cb: PopupCallback,
+    ) {
         match cb {
             PopupCallback::Default => {}
             PopupCallback::SwitchServer => {
@@ -1193,12 +1198,12 @@ impl Menus {
             PopupCallback::Disconnect => self.popup_confirm_disconnect(),
             PopupCallback::DisconnectDummy => self.popup_confirm_disconnect_dummy(ctx),
             PopupCallback::PlayDemo => self.popup_confirm_play_demo(ctx),
-            PopupCallback::DeleteDemo => self.popup_confirm_delete_demo(ui, ctx, false),
-            PopupCallback::DeleteDemoFolder => self.popup_confirm_delete_demo(ui, ctx, true),
+            PopupCallback::DeleteDemo => self.popup_confirm_delete_demo(ui.ui, ctx, false),
+            PopupCallback::DeleteDemoFolder => self.popup_confirm_delete_demo(ui.ui, ctx, true),
             PopupCallback::DemoReplaceVideo => self.popup_confirm_demo_replace_video(ctx),
-            PopupCallback::DeleteSkin7 => self.popup_confirm_delete_skin7(ui, ctx),
+            PopupCallback::DeleteSkin7 => self.popup_confirm_delete_skin7(ui.ui, ctx),
             PopupCallback::DeleteAsset => self.popup_confirm_delete_asset(ui, ctx),
-            cb => self.run_touch_popup_callback(ui, ctx, cb),
+            cb => self.run_touch_popup_callback(ui.ui, ctx, cb),
         }
     }
 
